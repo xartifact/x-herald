@@ -191,7 +191,7 @@ function handleHelp(ctx: ExtensionCommandContext): void {
     [
       'x-herald sub-commands:',
       '  /x-herald keys            list key profiles and the one in use',
-      '  /x-herald use [name]      switch to another key profile (reloads models)',
+      '  /x-herald use [name] [--global] switch key profile; default is this session, --global persists',
       '  /x-herald key add <n> <k> [note]   save a named virtual key',
       '  /x-herald key rm [name]   delete a saved key (local copy only)',
       '  /x-herald refresh   re-fetch /models and re-register the provider',
@@ -227,7 +227,7 @@ export function registerXGateCommand(pi: ExtensionAPI, deps: CommandDeps = defau
         {
           value: 'use',
           label: 'use',
-          description: 'Switch key profile (reloads the model catalogue)',
+          description: 'Switch key profile (default: this session; --global persists)',
         },
         { value: 'key', label: 'key', description: 'Add (key add) or remove (key rm) a profile' },
         {

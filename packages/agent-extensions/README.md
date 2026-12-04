@@ -114,16 +114,23 @@ is switching keys. Profiles live in `<runtime config dir>/x-herald-keys.json`
 /x-herald key add xaio2 xg_…      # save; the first profile becomes active
 /x-herald key add default xg_…    # add another
 /x-herald keys                    # list; keys are shown masked
-/x-herald use xaio2               # switch: re-registers provider + reloads models
+/x-herald use xaio2               # switch THIS SESSION: pin dies with the process
+/x-herald use xaio2 --global      # switch AND persist: new sessions start here
 /x-herald key rm default          # delete a profile (does not touch the gateway)
 ```
 
-`/x-herald use` also drops omp's per-provider catalogue cache, so the model
-list matches the new workspace immediately instead of after the 24 h TTL.
+`/x-herald use` is **session-scoped by default**: it sets the process-level
+`$X_HERALD_PROFILE` (highest precedence below), so the pin affects only the
+current runtime process — other sessions and new ones are untouched, and it
+disappears on exit. `--global` (or `-g`) instead writes the store's `active`
+pointer, which new sessions read at startup; the session pin is cleared in
+that case because it would shadow the pointer. Both paths re-register the
+provider and drop omp's per-provider catalogue cache, so the model list
+matches the new workspace immediately instead of after the 24 h TTL.
 Per-project pinning without an interactive command:
 
 ```bash
-export X_HERALD_PROFILE=xaio2   # in the project's shell / direnv
+export X_HERALD_PROFILE=xaio2   # in the project's shell / direnv — same scope as /x-herald use
 ```
 
 ### Ports
@@ -213,7 +220,7 @@ bun run ci
 | Sub-command       | What it does                                                              |
 | ----------------- | ------------------------------------------------------------------------- |
 | `/x-herald keys` | List saved key profiles (masked) and which one is in use. |
-| `/x-herald use [name]` | Switch profile: re-registers the provider and reloads the catalogue; omitting the name opens a selector. |
+| `/x-herald use [name] [--global]` | Switch profile. Default pins **this session** (process env, dies on exit); `--global`/`-g` persists the store's active pointer for new sessions. Both re-register the provider and reload the catalogue; omitting the name opens a selector. |
 | `/x-herald key add <name> <key> [note]` | Save a named virtual key. The first profile becomes active. |
 | `/x-herald key rm [name]` | Delete a saved profile (local copy only; the gateway key is untouched). |
 | `/x-herald refresh` | Re-fetch `/models` and re-register the provider (no `/reload` needed). Also clears omp's catalogue cache, so it is the recovery step after a failed switch. |

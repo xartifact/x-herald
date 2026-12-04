@@ -7,6 +7,7 @@ import rootLogger from '../../lib/logger'
 import { modelInstances, modelGroups, modelGroupMemberships } from '@xartifact/x-herald-db'
 import { providers } from '@xartifact/x-herald-db'
 import type { ProtocolsConfig } from './db'
+import { resolveProviderProtocol } from '@xartifact/x-herald-shared'
 import type { ProviderModelInfo } from '@xartifact/x-herald-shared'
 import {
   buildInstanceMetadata,
@@ -114,11 +115,15 @@ export async function getProvider(id: string, db?: Database) {
 
 export async function createProvider(data: CreateProviderCommand, db?: Database) {
   const database = db ?? getDatabase()
+  const protocols = data.protocols as ProtocolsConfig
   const rows = await database
     .insert(providers)
     .values({
       name: data.name,
-      protocols: data.protocols as ProtocolsConfig,
+      protocols,
+      // 双写（阶段 2）：新列是归一视图，旧列仍是读路径的真相源。
+      // 归一失败时写 null，读取侧会自动回落到 protocols，不至于丢配置。
+      capabilities: resolveProviderProtocol(protocols),
       apiKey: data.apiKey ?? null,
       enabled: data.enabled,
     })
@@ -135,7 +140,10 @@ export async function updateProvider(id: string, data: UpdateProviderCommand, db
     .update(providers)
     .set({
       ...(data.name !== undefined && { name: data.name }),
-      ...(data.protocols !== undefined && { protocols: data.protocols as ProtocolsConfig }),
+      ...(data.protocols !== undefined && {
+        protocols: data.protocols as ProtocolsConfig,
+        capabilities: resolveProviderProtocol(data.protocols as ProtocolsConfig),
+      }),
       ...(data.apiKey !== undefined && { apiKey: data.apiKey }),
       ...(data.enabled !== undefined && { enabled: data.enabled }),
       updatedAt: new Date(),

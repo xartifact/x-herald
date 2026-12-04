@@ -421,6 +421,13 @@
       "when": 1791500000000,
       "tag": "0059_request_logs_conversation_key",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1791586400000,
+      "tag": "0060_provider_capabilities",
+      "breakpoints": true
     }
   ]
 }

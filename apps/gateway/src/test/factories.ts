@@ -14,6 +14,8 @@ export function createTestProvider(overrides: Partial<Provider> = {}): Provider 
         enabled: true,
       },
     },
+    // 双写列：测试夹具与生产行保持同形，避免"只在生产才走到的分支"
+    capabilities: null,
     enabled: true,
     deletedAt: null,
     createdAt: new Date(),

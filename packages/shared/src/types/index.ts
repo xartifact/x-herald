@@ -1,4 +1,5 @@
 export * from './provider'
+export * from './provider-capability'
 export * from './ai-agent'
 export * from './key'
 export * from './auth'

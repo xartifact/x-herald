@@ -19,6 +19,7 @@ import {
   activeProfile,
   loadKeyStore,
   maskKey,
+  PROFILE_ENV,
   removeProfile,
   saveKeyStore,
   setActiveProfile,
@@ -116,6 +117,8 @@ export async function handleKeys(
   const report = buildKeysReport(store)
   const lines = [...report.lines, '', `in use: ${maskKey(apiKey)} (${keySource ?? 'unset'})`]
   if (profile) lines.push(`from profile: ${profile}`)
+  const pinned = process.env[PROFILE_ENV]?.trim()
+  if (pinned) lines.push(`pinned (this session): $${PROFILE_ENV}=${pinned}`)
   ctx.ui.setWidget('x-herald-keys', lines)
   ctx.ui.notify(
     `Key profiles: ${Object.keys(store.profiles).length} — see widget above editor`,
@@ -123,7 +126,24 @@ export async function handleKeys(
   )
 }
 
-/** Switch the active profile and re-register. */
+/** Parse `use` args: a profile name plus an optional `--global` / `-g` flag. */
+function parseUseArgs(args: string): { name?: string; global: boolean } {
+  const words = args.trim().split(/\s+/).filter(Boolean)
+  const global = words.some((w) => w === '--global' || w === '-g')
+  const name = words.find((w) => w !== '--global' && w !== '-g')
+  return { name, global }
+}
+
+/**
+ * Switch the key in use.
+ *
+ * Default scope is **this session**: the pin is a process-level
+ * `$X_HERALD_PROFILE` (highest precedence in config.ts), so it dies with the
+ * runtime and never touches other sessions or new ones. `--global` persists
+ * the store's `active` pointer instead, making new sessions start there; the
+ * session pin is cleared in that case because it would otherwise shadow the
+ * pointer. Both paths re-register the provider against fresh models.
+ */
 export async function handleUse(
   pi: ExtensionAPI,
   args: string,
@@ -138,7 +158,8 @@ export async function handleUse(
     return
   }
 
-  let name = args.trim().split(/\s+/)[0]
+  const { name: parsed, global } = parseUseArgs(args)
+  let name = parsed
   if (!name) {
     if (!ctx.ui.select) {
       ctx.ui.notify(`Pick a profile by name: /x-herald use <${names.join('|')}>`, 'warning')
@@ -152,22 +173,34 @@ export async function handleUse(
     name = picked?.replace(/\s+\(active\)$/, '')
   }
   if (!name) return
-
-  try {
-    deps.saveKeyStore(configDir, setActiveProfile(store, name))
-  } catch (err) {
-    ctx.ui.notify(`Switch failed: ${errorMessage(err)}`, 'error')
+  if (!store.profiles[name]) {
+    ctx.ui.notify(`unknown profile "${name}" — run \`/x-herald keys\``, 'error')
     return
   }
 
+  if (global) {
+    try {
+      deps.saveKeyStore(configDir, setActiveProfile(store, name))
+    } catch (err) {
+      ctx.ui.notify(`Switch failed: ${errorMessage(err)}`, 'error')
+      return
+    }
+    // The env pin outranks the store pointer; drop it so the switch takes
+    // effect in this process too. The parent shell keeps its own export.
+    delete process.env[PROFILE_ENV]
+  } else {
+    process.env[PROFILE_ENV] = name
+  }
+
+  const scope = global ? 'global' : 'this session'
   try {
     const { models, baseUrl } = await applyResolvedProvider(pi, deps, ctx)
-    ctx.ui.notify(`Switched to "${name}" — ${models} models from ${baseUrl}`, 'info')
+    ctx.ui.notify(`Switched to "${name}" (${scope}) — ${models} models from ${baseUrl}`, 'info')
   } catch (err) {
-    // The pointer is already saved; a failed fetch leaves the runtime on its
-    // previous catalogue until /x-herald refresh succeeds.
+    // The pin (env or pointer) is already in place; a failed fetch leaves the
+    // runtime on its previous catalogue until /x-herald refresh succeeds.
     ctx.ui.notify(
-      `Switched to "${name}", but reloading models failed: ${errorMessage(err)} ` +
+      `Switched to "${name}" (${scope}), but reloading models failed: ${errorMessage(err)} ` +
         '(run /x-herald refresh)',
       'error',
     )
@@ -271,6 +304,9 @@ export async function handleKeyRemove(
     ctx.ui.notify(`Remove failed: ${errorMessage(err)}`, 'error')
     return
   }
+  // A session pin naming the removed profile would make the next resolve
+  // fail loudly (UnknownProfileError); drop it instead.
+  if (process.env[PROFILE_ENV] === name) delete process.env[PROFILE_ENV]
   const report = buildKeysReport(deps.loadKeyStore(configDir))
   ctx.ui.setWidget('x-herald-keys', report.lines)
   ctx.ui.notify(`Removed "${name}". Run /x-herald refresh to reload models.`, 'info')

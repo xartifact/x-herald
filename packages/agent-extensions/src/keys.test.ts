@@ -6,7 +6,14 @@ import { join } from 'node:path'
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
 
 import { registerXGateCommand, type CommandDeps } from './commands.ts'
-import { addProfile, loadKeyStore, maskKey, saveKeyStore, setActiveProfile } from './credentials.ts'
+import {
+  addProfile,
+  loadKeyStore,
+  maskKey,
+  PROFILE_ENV,
+  saveKeyStore,
+  setActiveProfile,
+} from './credentials.ts'
 import type { KeyCommandDeps } from './keys.ts'
 import type { GatewayModelEntry } from './types.ts'
 
@@ -129,9 +136,11 @@ beforeEach(async () => {
   fetchError = null
   registered = []
   cacheInvalidations = []
+  delete process.env[PROFILE_ENV]
 })
 
 afterEach(async () => {
+  delete process.env[PROFILE_ENV]
   await rm(dir, { recursive: true, force: true })
 })
 
@@ -156,6 +165,16 @@ describe('/x-herald keys', () => {
     expect(notifications).toEqual([['Key profiles: 2 — see widget above editor', 'info']])
   })
 
+  it('shows the session pin when one is active', async () => {
+    seedStore({ a: 'xg_aaaa1111' }, 'a')
+    process.env[PROFILE_ENV] = 'a'
+    const { ctx, widgets } = makeCtx()
+    await handler!('keys', ctx)
+
+    const body = (widgets.get('x-herald-keys') ?? []).join('\n')
+    expect(body).toContain(`pinned (this session): $${PROFILE_ENV}=a`)
+  })
+
   it('tells the user how to create the first profile', async () => {
     const { ctx, widgets } = makeCtx()
     await handler!('keys', ctx)
@@ -167,29 +186,48 @@ describe('/x-herald keys', () => {
 })
 
 describe('/x-herald use', () => {
-  it('switches the active profile, invalidates the cache and re-registers', async () => {
+  it('pins the profile for this session only, leaving the store untouched', async () => {
     seedStore({ a: 'xg_aaaa1111', b: 'xg_bbbb2222' }, 'a')
     resolves = { apiKey: 'xg_bbbb2222', profile: 'b' }
 
     const { ctx, notifications, statuses } = makeCtx()
     await handler!('use b', ctx)
 
-    expect(loadKeyStore(dir).active).toBe('b')
+    expect(process.env[PROFILE_ENV]).toBe('b')
+    expect(loadKeyStore(dir).active).toBe('a')
     expect(registered).toHaveLength(1)
     expect(registered[0]?.apiKey).toBe('xg_bbbb2222')
     expect(cacheInvalidations).toEqual([`${dir}:x-herald`])
     expect(statuses.get('x-herald')).toBe(`key: ${maskKey('xg_bbbb2222')}`)
     expect(notifications).toEqual([
-      ['Switched to "b" — 1 models from http://localhost:5005/api/v1', 'info'],
+      ['Switched to "b" (this session) — 1 models from http://localhost:5005/api/v1', 'info'],
     ])
   })
 
-  it('rejects an unknown profile without touching the store', async () => {
+  it('--global writes the active pointer and clears the session pin', async () => {
+    seedStore({ a: 'xg_aaaa1111', b: 'xg_bbbb2222' }, 'a')
+    process.env[PROFILE_ENV] = 'b'
+    resolves = { apiKey: 'xg_aaaa1111', profile: 'a' }
+
+    const { ctx, notifications } = makeCtx()
+    await handler!('use a --global', ctx)
+
+    expect(process.env[PROFILE_ENV]).toBeUndefined()
+    expect(loadKeyStore(dir).active).toBe('a')
+    expect(registered[0]?.apiKey).toBe('xg_aaaa1111')
+    expect(notifications[0]).toEqual([
+      'Switched to "a" (global) — 1 models from http://localhost:5005/api/v1',
+      'info',
+    ])
+  })
+
+  it('rejects an unknown profile without touching the store or the env', async () => {
     seedStore({ a: 'xg_aaaa1111' }, 'a')
     const { ctx, notifications } = makeCtx()
     await handler!('use nope', ctx)
 
     expect(loadKeyStore(dir).active).toBe('a')
+    expect(process.env[PROFILE_ENV]).toBeUndefined()
     expect(registered).toHaveLength(0)
     expect(notifications[0]?.[1]).toBe('error')
     expect(notifications[0]?.[0]).toContain('unknown profile')
@@ -202,18 +240,19 @@ describe('/x-herald use', () => {
     expect(notifications[0]?.[0]).toContain('No key profiles yet')
   })
 
-  it('keeps the pointer and reports the failure when the catalogue fetch fails', async () => {
+  it('keeps the pin and reports the failure when the catalogue fetch fails', async () => {
     seedStore({ a: 'xg_aaaa1111', b: 'xg_bbbb2222' }, 'a')
     fetchError = new Error('HTTP 401 from /models')
 
     const { ctx, notifications } = makeCtx()
     await handler!('use b', ctx)
 
-    expect(loadKeyStore(dir).active).toBe('b')
+    expect(process.env[PROFILE_ENV]).toBe('b')
+    expect(loadKeyStore(dir).active).toBe('a')
     expect(registered).toHaveLength(0)
     expect(notifications).toEqual([
       [
-        'Switched to "b", but reloading models failed: HTTP 401 from /models ' +
+        'Switched to "b" (this session), but reloading models failed: HTTP 401 from /models ' +
           '(run /x-herald refresh)',
         'error',
       ],
@@ -227,7 +266,7 @@ describe('/x-herald use', () => {
     const { ctx } = makeCtx({ select: 'b  (active)' })
     // The active profile is already "a", so the selector label marks it; pick "b".
     await handler!('use', ctx)
-    expect(loadKeyStore(dir).active).toBe('b')
+    expect(process.env[PROFILE_ENV]).toBe('b')
   })
 })
 
@@ -291,6 +330,15 @@ describe('/x-herald key rm', () => {
     expect(notifications).toEqual([
       ['Removed "b". Run /x-herald refresh to reload models.', 'info'],
     ])
+  })
+
+  it('drops a session pin naming the removed profile', async () => {
+    seedStore({ a: 'xg_aaaa1111' }, 'a')
+    process.env[PROFILE_ENV] = 'a'
+    const { ctx } = makeCtx({ confirm: true })
+    await handler!('key rm a', ctx)
+
+    expect(process.env[PROFILE_ENV]).toBeUndefined()
   })
 
   it('cancels when the user declines', async () => {

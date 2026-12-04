@@ -13,7 +13,11 @@ import { handleGatewayError } from '../../services/error-handler'
 import { markStreamAborted } from '../../services/log-service'
 import { logEventBus } from '../../services/log-event-bus'
 import { ModelNotFoundError } from '../../services/model-group-router'
-import { getProviderProtocol, getProviderUrl } from '../../services/protocol-detector'
+import {
+  getProviderProtocol,
+  getProviderUrl,
+  listEnabledProtocols,
+} from '../../services/protocol-detector'
 import {
   handleNonStreamingResponse,
   handleStreamingResponse,
@@ -158,10 +162,23 @@ export async function handleOpenAIChatCompletion(
         )
 
         const targetProtocol = getProviderProtocol(incomingProtocol, provider)
+        // 协议不匹配即拒绝：网关不替客户端更换协议（透明代理原则）。
+        if (!targetProtocol) {
+          const supported = listEnabledProtocols(provider)
+          return c.json(
+            {
+              error: {
+                type: 'protocol_error',
+                message:
+                  `Provider '${provider.name}' does not accept protocol '${incomingProtocol}'. ` +
+                  `Enabled protocols: ${supported.length > 0 ? supported.join(', ') : '(none)'}`,
+              },
+            },
+            400,
+          )
+        }
         const providerUrl = getProviderUrl(provider, targetProtocol)
-        const isSameProtocol = incomingProtocol === targetProtocol
         const isPassthroughEnabled =
-          isSameProtocol &&
           config.sameProtocolPassthrough.enabled &&
           config.sameProtocolPassthrough.allowedProtocols.includes(incomingProtocol)
 
@@ -171,7 +188,7 @@ export async function handleOpenAIChatCompletion(
             {
               error: {
                 type: 'protocol_error',
-                message: `Protocol '${targetProtocol}' not configured for provider`,
+                message: `Protocol '${targetProtocol}' is enabled but has no baseUrl for provider '${provider.name}'`,
               },
             },
             400,

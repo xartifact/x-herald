@@ -60,12 +60,15 @@ export function detectProtocol(
 }
 
 /**
- * 智能选择最佳协议
+ * 解析供应商协议：**只接受与客户端协议一致的那一个**。
  *
- * 优先级：
- * 1. 客户端协议与供应商协议匹配（原生支持，无需转换）
- * 2. 供应商支持的任一协议（需要转换）
- * 3. 默认 OpenAI
+ * 为什么不跨协议降级：网关是透明代理，替客户端更换协议等于改变了请求语义——
+ * 客户端按 Anthropic 契约发请求、以为收到 Anthropic 响应，而实际链路已是
+ * OpenAI。此前这里会「次选其他可用协议」并在失败时返回 500，客户端既得不到
+ * 正确结果，也看不出原因。
+ *
+ * 返回 `null` 表示该供应商不提供客户端所用的协议，调用方应返回 400
+ * `protocol_error` 并指明供应商支持的协议。
  */
 export function getProviderProtocol(
   clientProtocol: 'openai' | 'anthropic',
@@ -74,22 +77,22 @@ export function getProviderProtocol(
       | Record<string, { enabled?: boolean }>
       | Partial<Record<string, { enabled?: boolean }>>
   },
-): 'openai' | 'anthropic' {
-  // 1. 优先原生匹配
-  if (provider.protocols?.[clientProtocol]?.enabled) {
-    return clientProtocol
-  }
+): 'openai' | 'anthropic' | null {
+  if (!provider.protocols?.[clientProtocol]?.enabled) return null
+  return clientProtocol
+}
 
-  // 2. 次选其他可用协议
-  if (clientProtocol === 'anthropic' && provider.protocols?.openai?.enabled) {
-    return 'openai'
-  }
-  if (clientProtocol === 'openai' && provider.protocols?.anthropic?.enabled) {
-    return 'anthropic'
-  }
-
-  // 3. 兜底默认
-  return 'openai'
+/**
+ * 供应商已启用的协议列表（供 `protocol_error` 提示客户端）。
+ */
+export function listEnabledProtocols(provider: {
+  protocols?: Record<string, { enabled?: boolean }> | Partial<Record<string, { enabled?: boolean }>>
+}): string[] {
+  const protocols = provider.protocols ?? {}
+  return Object.entries(protocols)
+    .filter(([, config]) => config?.enabled)
+    .map(([name]) => name)
+    .toSorted()
 }
 
 /**

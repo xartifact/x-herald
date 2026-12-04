@@ -165,29 +165,29 @@ describe('getProviderProtocol', () => {
     expect(getProviderProtocol('anthropic', provider)).toBe('anthropic')
   })
 
-  it('falls back to openai when client=anthropic but provider only has openai', () => {
+  it('rejects anthropic when the provider only enables openai', () => {
+    // 透明代理：不替客户端更换协议。降级会让客户端按 A 契约发请求、
+    // 却收到 B 协议的链路，语义已被悄悄改变。
     const provider = { protocols: { openai: { enabled: true } } }
-    expect(getProviderProtocol('anthropic', provider)).toBe('openai')
+    expect(getProviderProtocol('anthropic', provider)).toBeNull()
   })
 
-  it('falls back to anthropic when client=openai but provider only has anthropic', () => {
+  it('rejects openai when the provider only enables anthropic', () => {
     const provider = { protocols: { anthropic: { enabled: true } } }
-    expect(getProviderProtocol('openai', provider)).toBe('anthropic')
+    expect(getProviderProtocol('openai', provider)).toBeNull()
   })
 
-  it('returns openai when client protocol is disabled and no other is enabled', () => {
+  it('rejects when the client protocol is disabled', () => {
     const provider = { protocols: { openai: { enabled: false } } }
-    expect(getProviderProtocol('openai', provider)).toBe('openai')
+    expect(getProviderProtocol('openai', provider)).toBeNull()
   })
 
-  it('returns openai when provider has no protocols', () => {
-    const provider = {}
-    expect(getProviderProtocol('anthropic', provider)).toBe('openai')
+  it('rejects when the provider has no protocols', () => {
+    expect(getProviderProtocol('anthropic', {})).toBeNull()
   })
 
-  it('returns openai when provider.protocols is undefined', () => {
-    const provider = { protocols: undefined }
-    expect(getProviderProtocol('anthropic', provider)).toBe('openai')
+  it('rejects when provider.protocols is undefined', () => {
+    expect(getProviderProtocol('anthropic', { protocols: undefined })).toBeNull()
   })
 })
 

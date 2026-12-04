@@ -500,7 +500,8 @@ describe('handleOpenAIChatCompletion', () => {
 
     expect(response.status).toBe(400)
     expect((body.error as Record<string, unknown>).type).toBe('protocol_error')
-    expect((body.error as Record<string, unknown>).message).toContain('not configured for provider')
+    // 文案区分两种失败：协议未启用 vs 已启用但没有 baseUrl
+    expect((body.error as Record<string, unknown>).message).toContain('has no baseUrl')
   })
 
   it('continues to next candidate when provider URL is missing on non-last candidate', async () => {

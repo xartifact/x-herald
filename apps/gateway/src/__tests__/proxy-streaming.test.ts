@@ -128,7 +128,13 @@ describe('Anthropic SSE streaming passthrough', () => {
   })
 })
 
-describe('OpenAI → Anthropic cross-protocol streaming', () => {
+/**
+ * 跨协议流式同样被拒绝：不做 SSE 格式转换，直接 400。
+ *
+ * 与 proxy.test.ts 的非流式用例同一条规则；这里额外确认「流式请求也在
+ * 建立上游连接之前就被挡掉」，否则会先建立 SSE 连接再报错，客户端更难处理。
+ */
+describe('cross-protocol streaming is rejected', () => {
   let env: ProxyTestEnv
 
   beforeAll(async () => {
@@ -139,8 +145,8 @@ describe('OpenAI → Anthropic cross-protocol streaming', () => {
     await env.close()
   })
 
-  it('converts Anthropic upstream SSE into OpenAI SSE format', async () => {
-    env.upstream.setStreamResponse(anthropicMessagesChunks({ content: 'Cross-protocol' }))
+  it('rejects an openai streaming request against an anthropic-only provider', async () => {
+    env.upstream.clearRequests()
 
     const res = await env.proxyChat({
       model: env.accessModelName,
@@ -148,46 +154,9 @@ describe('OpenAI → Anthropic cross-protocol streaming', () => {
       stream: true,
     })
 
-    expect(res.status).toBe(200)
-
-    const body = await readSSEStream(res)
-    expect(body).toContain('data:')
-    expect(body).toContain('chat.completion.chunk')
-    expect(body).toContain('[DONE]')
-    const content = parseOpenAIContent(body)
-    expect(content).toBe('Cross-protocol')
-  })
-})
-
-describe('Anthropic → OpenAI cross-protocol streaming', () => {
-  let env: ProxyTestEnv
-
-  beforeAll(async () => {
-    env = await createProxyTestEnv({ protocol: 'openai', accessModelName: 'claude-test' })
-  })
-
-  afterAll(async () => {
-    await env.close()
-  })
-
-  it('converts OpenAI upstream SSE into Anthropic SSE format', async () => {
-    env.upstream.setStreamResponse(openaiChatCompletionChunks({ content: 'Reverse convert' }))
-
-    const res = await env.proxyMessages({
-      model: env.accessModelName,
-      messages: [{ role: 'user', content: 'Hi' }],
-      max_tokens: 100,
-      stream: true,
-    })
-
-    expect(res.status).toBe(200)
-
-    const body = await readSSEStream(res)
-    expect(body).toContain('event:')
-    expect(body).toContain('data:')
-    expect(body).toContain('message_start')
-    const { content, hasStop } = parseAnthropicStream(body)
-    expect(hasStop).toBe(true)
-    expect(content).toBe('Reverse convert')
+    expect(res.status).toBe(400)
+    // 必须是 JSON 错误，不能是 text/event-stream 开头再中断
+    expect(res.headers.get('content-type') ?? '').toContain('application/json')
+    expect(env.upstream.receivedRequests).toHaveLength(0)
   })
 })

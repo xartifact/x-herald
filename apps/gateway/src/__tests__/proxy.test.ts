@@ -100,7 +100,14 @@ describe('OpenAI proxy passthrough', () => {
   })
 })
 
-describe('OpenAI → Anthropic cross-protocol conversion', () => {
+/**
+ * 跨协议不再隐式转换：网关是透明代理，不替客户端更换协议。
+ *
+ * 此前这里会「次选其他可用协议」并尝试转换；失败时返回 500，客户端既得不到
+ * 结果也看不出原因。现在协议不匹配直接 400，并在错误信息里给出供应商实际
+ * 启用的协议。
+ */
+describe('cross-protocol requests are rejected', () => {
   let env: ProxyTestEnv
 
   beforeAll(async () => {
@@ -111,28 +118,21 @@ describe('OpenAI → Anthropic cross-protocol conversion', () => {
     await env.close()
   })
 
-  it('converts OpenAI client format to Anthropic upstream and back', async () => {
-    env.upstream.setResponse(200, anthropicMessages({ content: 'Hello from Anthropic' }))
+  it('rejects an openai client against an anthropic-only provider with 400', async () => {
+    env.upstream.clearRequests()
 
     const res = await env.proxyChat({
       model: env.accessModelName,
       messages: [{ role: 'user', content: 'Hi' }],
     })
 
-    expect(res.status).toBe(200)
-
-    const body = (await res.json()) as Record<string, unknown>
-    expect(Array.isArray(body.choices)).toBe(true)
-    expect((body.choices as Array<{ message: { content: string } }>)[0].message.content).toBe(
-      'Hello from Anthropic',
-    )
-    expect(body).not.toHaveProperty('content')
-
-    const upstreamReq = env.upstream.lastRequest()
-    const upstreamBody = upstreamReq.body as { model: string; messages: unknown[] }
-    expect(upstreamBody.model).toBe('claude-3-5-sonnet-20241022')
-    expect(Array.isArray(upstreamBody.messages)).toBe(true)
-    expect(upstreamReq.headers['anthropic-version']).toBeDefined()
+    expect(res.status).toBe(400)
+    const body = (await res.json()) as { error?: { type?: string; message?: string } }
+    expect(body.error?.type).toBe('protocol_error')
+    // 报错必须指出供应商实际支持的协议，否则调用方只能盲试
+    expect(body.error?.message).toContain('anthropic')
+    // 关键：请求根本没有被转发到上游
+    expect(env.upstream.receivedRequests).toHaveLength(0)
   })
 })
 
@@ -174,7 +174,7 @@ describe('Anthropic proxy passthrough', () => {
   })
 })
 
-describe('Anthropic → OpenAI cross-protocol conversion', () => {
+describe('cross-protocol requests are rejected (anthropic → openai-only provider)', () => {
   let env: ProxyTestEnv
 
   beforeAll(async () => {
@@ -185,8 +185,8 @@ describe('Anthropic → OpenAI cross-protocol conversion', () => {
     await env.close()
   })
 
-  it('converts Anthropic client format to OpenAI upstream and back', async () => {
-    env.upstream.setResponse(200, openaiChatCompletion({ content: 'Hello from OpenAI' }))
+  it('rejects an anthropic client against an openai-only provider with 400', async () => {
+    env.upstream.clearRequests()
 
     const res = await env.proxyMessages({
       model: env.accessModelName,
@@ -194,20 +194,15 @@ describe('Anthropic → OpenAI cross-protocol conversion', () => {
       max_tokens: 100,
     })
 
-    expect(res.status).toBe(200)
-
-    const body = (await res.json()) as Record<string, unknown>
-    expect(Array.isArray(body.content)).toBe(true)
-    expect((body.content as Array<{ type: string; text: string }>)[0].type).toBe('text')
-    expect((body.content as Array<{ type: string; text: string }>)[0].text).toBe(
-      'Hello from OpenAI',
-    )
-    expect(body).not.toHaveProperty('choices')
-
-    const upstreamReq = env.upstream.lastRequest()
-    const upstreamBody = upstreamReq.body as { model: string; messages: unknown[] }
-    expect(upstreamBody.model).toBe('gpt-4-turbo')
-    expect(Array.isArray(upstreamBody.messages)).toBe(true)
+    expect(res.status).toBe(400)
+    const body = (await res.json()) as {
+      type?: string
+      error?: { type?: string; message?: string }
+    }
+    // Anthropic 错误信封：type=error 下再嵌 error.type
+    expect(body.error?.type).toBe('protocol_error')
+    expect(body.error?.message).toContain('openai')
+    expect(env.upstream.receivedRequests).toHaveLength(0)
   })
 })
 

@@ -6,7 +6,11 @@ import { accessModelRouter } from '../../services/access-model-router'
 import { identifyClient, resolveClientIp } from '../../services/client-identifier'
 import { handleGatewayError } from '../../services/error-handler'
 import { ModelNotFoundError } from '../../services/model-group-router'
-import { getProviderProtocol, getProviderUrl } from '../../services/protocol-detector'
+import {
+  getProviderProtocol,
+  getProviderUrl,
+  listEnabledProtocols,
+} from '../../services/protocol-detector'
 import type { ResponseHandlerParams } from '../../services/response-handlers/params'
 import { handleNonStreamingResponse } from '../../services/response-handlers'
 import { createTransformerContext } from '../../transformer'
@@ -112,6 +116,21 @@ export async function handleEmbeddingRequest(
         const isLastCandidate = i === embeddingCandidates.length - 1
 
         const targetProtocol = getProviderProtocol(incomingProtocol, provider)
+        // 协议不匹配即拒绝：网关不替客户端更换协议（透明代理原则）。
+        if (!targetProtocol) {
+          const supported = listEnabledProtocols(provider)
+          return c.json(
+            {
+              error: {
+                type: 'protocol_error',
+                message:
+                  `Provider '${provider.name}' does not accept protocol '${incomingProtocol}'. ` +
+                  `Enabled protocols: ${supported.length > 0 ? supported.join(', ') : '(none)'}`,
+              },
+            },
+            400,
+          )
+        }
         const providerUrl = getProviderUrl(provider, targetProtocol)
         if (!providerUrl) {
           if (!isLastCandidate) continue
@@ -119,7 +138,7 @@ export async function handleEmbeddingRequest(
             {
               error: {
                 type: 'protocol_error',
-                message: `Protocol '${targetProtocol}' not configured for provider`,
+                message: `Protocol '${targetProtocol}' is enabled but has no baseUrl for provider '${provider.name}'`,
               },
             },
             400,

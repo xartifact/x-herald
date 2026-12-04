@@ -159,6 +159,9 @@ export async function handleJevSystemOne(
           requestPath,
           requestMethod,
           rawBody,
+          // 实例级超时覆盖必须透传：JEV 实例上配置的 connect/ttfb 超时
+          // 否则会被静默忽略，一律退回全局默认（chat / anthropic 两条链路都传了）。
+          instanceTimeoutConfig: instance.config?.timeoutConfig ?? null,
           retryConfig,
           logFailoverAttempts: instance.config?.logFailoverAttempts ?? true,
           onPrepareRequest: () => executor.prepareRequest(),

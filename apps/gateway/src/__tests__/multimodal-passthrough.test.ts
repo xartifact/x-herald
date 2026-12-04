@@ -2,7 +2,7 @@ import { describe, expect, it, beforeAll, afterAll } from 'bun:test'
 
 import { createProxyTestEnv } from '../test/proxy-test-helpers'
 import type { ProxyTestEnv } from '../test/proxy-test-helpers'
-import { anthropicMessages } from '../test/mock-upstream'
+import { openaiChatCompletion } from '../test/mock-upstream'
 import { getDatabase } from '../db/client'
 import { modelGroups } from '../db'
 import { eq } from '@xartifact/x-herald-db'
@@ -30,15 +30,15 @@ async function allowVision(groupId: string): Promise<void> {
  * 字段确实还在。两者都需要：转换器可能被绕过（同协议透传），也可能被别的
  * 中间层再裁剪一次。
  *
- * 场景选 OpenAI 客户端 → Anthropic 上游：这是唯一强制走 normalize/adapt
- * 往返的组合，也是历史上丢字段的那条路。
+ * 走同协议路径：网关不再跨协议降级（协议不匹配即 400），因此跨协议组合不会
+ * 到达上游，无法用它验证转发保真。
  */
-describe('multimodal passthrough / cross-protocol', () => {
+describe('multimodal passthrough / end to end', () => {
   let env: ProxyTestEnv
 
   beforeAll(async () => {
     env = await createProxyTestEnv({
-      protocol: 'anthropic',
+      protocol: 'openai',
       accessModelName: 'lfm3-omni',
       actualModelName: 'lfm3-omni',
     })
@@ -49,8 +49,8 @@ describe('multimodal passthrough / cross-protocol', () => {
     await env.close()
   })
 
-  it('forwards a text+image message to an anthropic upstream', async () => {
-    env.upstream.setResponse(200, anthropicMessages({ content: 'OCR: hello' }))
+  it('forwards a text+image message to the upstream', async () => {
+    env.upstream.setResponse(200, openaiChatCompletion({ content: 'OCR: hello' }))
 
     const res = await env.proxyChat({
       model: env.accessModelName,
@@ -67,15 +67,15 @@ describe('multimodal passthrough / cross-protocol', () => {
     expect(res.status).toBe(200)
 
     const sent = env.upstream.lastRequest().body as {
-      messages: Array<{ content: Array<{ type: string }> }>
+      messages: Array<{ content: unknown }>
     }
-    const types = sent.messages.flatMap((m) => m.content.map((part) => part.type))
-    expect(types).toContain('image')
-    expect(types).toContain('text')
+    const raw = JSON.stringify(sent)
+    expect(raw).toContain('image_url')
+    expect(raw).toContain('Convert to Markdown.')
   })
 
   it('does not drop the text part when images are present', async () => {
-    env.upstream.setResponse(200, anthropicMessages({ content: 'ok' }))
+    env.upstream.setResponse(200, openaiChatCompletion({ content: 'ok' }))
 
     await env.proxyChat({
       model: env.accessModelName,

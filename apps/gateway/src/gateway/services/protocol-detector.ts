@@ -72,43 +72,69 @@ export function detectProtocol(
  */
 export function getProviderProtocol(
   clientProtocol: 'openai' | 'anthropic',
-  provider: {
-    protocols?:
-      | Record<string, { enabled?: boolean }>
-      | Partial<Record<string, { enabled?: boolean }>>
-  },
+  provider: ProviderProtocolFields,
 ): 'openai' | 'anthropic' | null {
-  if (!provider.protocols?.[clientProtocol]?.enabled) return null
+  /*
+   * 判定依据是「**客户端协议**是否被供应商显式启用」，不是「供应商主传输协议
+   * 是什么」。两者混淆会让 openai-only 的供应商看起来也支持 anthropic 客户端，
+   * 于是跨协议请求被放行——那正是方案 A 要禁止的事（网关不替客户端换协议）。
+   *
+   * 只看 enabled、不要求 baseUrl：缺地址是配置不完整，属另一类错误，
+   * 调用方会给不同文案，避免把运维引向错误方向。
+   */
+  if (provider.protocols?.[clientProtocol]?.enabled) return clientProtocol
+
+  // 新形状（capabilities 已写入）：传输协议类型必须**等于**客户端协议，
+  // 且该协议对应的能力已启用。
+  const resolved = readProviderProtocol(provider)
+  if (!resolved) return null
+  if (resolved.type !== clientProtocol) return null
+  const capability = clientProtocol === 'openai' ? 'chat' : null
+  if (capability) return resolved.capabilities[capability]?.enabled ? clientProtocol : null
   return clientProtocol
 }
 
 /**
  * 供应商已启用的协议列表（供 `protocol_error` 提示客户端）。
  */
-export function listEnabledProtocols(provider: {
-  protocols?: Record<string, { enabled?: boolean }> | Partial<Record<string, { enabled?: boolean }>>
-}): string[] {
+export function listEnabledProtocols(provider: ProviderProtocolFields): string[] {
   const protocols = provider.protocols ?? {}
-  return Object.entries(protocols)
+  const fromProtocols = Object.entries(protocols)
     .filter(([, config]) => config?.enabled)
     .map(([name]) => name)
-    .toSorted()
+
+  // 新形状：把能力型条目还原成调用方认识的协议名（decision → jev 等），
+  // 否则错误提示会告诉客户端一个它无法使用的名字。
+  const resolved = readProviderProtocol(provider)
+  const fromCapabilities = resolved
+    ? Object.entries(resolved.capabilities)
+        .filter(([, binding]) => binding?.enabled)
+        .map(([capability]) =>
+          capability === 'decision'
+            ? 'jev'
+            : capability === 'audio_transcription'
+              ? 'asr'
+              : capability === 'audio_speech'
+                ? 'tts'
+                : capability,
+        )
+    : []
+
+  return [...new Set([...fromProtocols, ...fromCapabilities])].toSorted()
 }
 
 /**
- * 获取 Provider 的 API URL
+ * 获取 Provider 的 API URL。
+ *
+ * 走统一读层（`features/providers/protocol-reader`），因此新旧两种数据形状都支持：
+ * 迁移阶段 2 之后 `capabilities` 非空时以它为准，否则回落到 `protocols`。
+ * 调用点不需要关心数据是哪个阶段写的。
  */
 export function getProviderUrl(
-  provider: {
-    protocols?:
-      | Record<string, { enabled?: boolean; baseUrl?: string }>
-      | Partial<Record<string, { enabled?: boolean; baseUrl?: string }>>
-  },
-  protocol: 'openai' | 'anthropic' | 'jev' | 'asr' | 'tts',
+  provider: ProviderProtocolFields,
+  protocol: 'openai' | 'anthropic' | 'gemini' | 'jev' | 'asr' | 'tts',
 ): string | null {
-  const config = provider.protocols?.[protocol]
-  if (!config?.enabled || !config.baseUrl) return null
-  return config.baseUrl
+  return readProtocolBaseUrl(provider, protocol)
 }
 
 /** 音频端点缺省值：上游未在 provider.protocols 里配置 endpoint 时使用 */
@@ -124,19 +150,19 @@ export const DEFAULT_AUDIO_ENDPOINTS = {
  * 因此 `endpoint` 优先；缺省时回落到 OpenAI 兼容路径。非音频协议忽略该字段。
  */
 export function getAudioEndpoint(
-  provider: {
-    protocols?: Partial<Record<string, { endpoint?: string }>> | Record<string, unknown>
-  },
+  provider: ProviderProtocolFields,
   protocol: 'asr' | 'tts',
 ): string {
-  const protocolConfig = provider.protocols?.[protocol]
-  const configured =
-    protocolConfig && typeof protocolConfig === 'object' && 'endpoint' in protocolConfig
-      ? protocolConfig.endpoint
-      : undefined
-  const endpoint = typeof configured === 'string' ? configured.trim() : ''
-  return endpoint || DEFAULT_AUDIO_ENDPOINTS[protocol]
+  // 显式覆盖优先（旧 protocols 或新能力绑定），否则回落到能力默认端点
+  return readAudioEndpoint(provider, protocol) || DEFAULT_AUDIO_ENDPOINTS[protocol]
 }
+
+import {
+  readAudioEndpoint,
+  readProtocolBaseUrl,
+  readProviderProtocol,
+  type ProviderProtocolFields,
+} from '../../features/providers/protocol-reader'
 
 /**
  * 获取协议对应的端点

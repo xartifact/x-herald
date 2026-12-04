@@ -5,6 +5,7 @@ import type { VirtualKey } from '@xartifact/x-herald-db'
 import type { ModelInstance } from '@xartifact/x-herald-db'
 import type { providers } from '@xartifact/x-herald-db'
 
+import { readProtocolBaseUrl } from '../../../features/providers/protocol-reader'
 import { accessModelRouter } from '../../services/access-model-router'
 import { resolveSessionIdentity } from '../../services/session-identity'
 import { identifyClient, resolveClientIp } from '../../services/client-identifier'
@@ -279,10 +280,9 @@ export async function handleResponsesAPI(
       'Model routed via group',
     )
 
-    const providerProtocols = provider.protocols as
-      | Record<string, { enabled?: boolean; baseUrl?: string }>
-      | undefined
-    if (!providerProtocols?.openai?.enabled) {
+    // 走统一读层：新旧两种数据形状都支持（见 features/providers/protocol-reader）
+    const providerUrl = readProtocolBaseUrl(provider, 'openai')
+    if (!providerUrl) {
       return c.json(
         {
           error: {
@@ -293,19 +293,6 @@ export async function handleResponsesAPI(
         400,
       )
     }
-    const providerUrl = providerProtocols.openai.baseUrl
-    if (!providerUrl) {
-      return c.json(
-        {
-          error: {
-            type: 'protocol_error',
-            message: `Protocol 'openai' not configured for provider '${provider.name}'`,
-          },
-        },
-        400,
-      )
-    }
-
     const providerReq = buildProviderRequest({
       responsesBody: responsesBody as Record<string, unknown>,
       instance,

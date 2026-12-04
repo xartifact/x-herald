@@ -3,10 +3,16 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { resolveEnvRef, resolveProviderConfig } from './config'
+import { UnknownProfileError, resolveEnvRef, resolveProviderConfig } from './config'
+import { addProfile, saveKeyStore, setActiveProfile, type KeyStore } from './credentials'
 import { DEFAULT_BASE_URL, PROVIDER_ID } from './types'
 
-const ENV_KEYS = ['X_HERALD_CONFIG_DIR', 'X_HERALD_BASE_URL', 'X_HERALD_API_KEY'] as const
+const ENV_KEYS = [
+  'X_HERALD_CONFIG_DIR',
+  'X_HERALD_BASE_URL',
+  'X_HERALD_API_KEY',
+  'X_HERALD_PROFILE',
+] as const
 
 let dir: string
 let prev: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>>
@@ -150,5 +156,85 @@ describe('resolveProviderConfig', () => {
     const cfg = await resolveProviderConfig()
     expect(cfg.baseUrl).toBe(DEFAULT_BASE_URL)
     expect(cfg.apiKey).toBeUndefined()
+  })
+})
+
+describe('resolveProviderConfig — key profiles', () => {
+  const seed = (store: KeyStore): void => {
+    saveKeyStore(dir, store)
+    process.env.X_HERALD_CONFIG_DIR = dir
+  }
+
+  it('exposes the runtime config dir for key commands', async () => {
+    process.env.X_HERALD_CONFIG_DIR = dir
+    expect((await resolveProviderConfig()).configDir).toBe(dir)
+  })
+
+  it('uses the models file key when no profile exists', async () => {
+    await writeFile(
+      join(dir, 'models.json'),
+      JSON.stringify({ providers: { [PROVIDER_ID]: { apiKey: 'xg-models' } } }),
+    )
+    process.env.X_HERALD_CONFIG_DIR = dir
+    const cfg = await resolveProviderConfig()
+    expect(cfg.apiKey).toBe('xg-models')
+    expect(cfg.keySource).toBe('models')
+  })
+
+  it('lets the active profile outrank an inlined models key', async () => {
+    // The real blocker this feature removes: omp users inline apiKey in
+    // models.yml, which used to make any switch a silent no-op.
+    await writeFile(
+      join(dir, 'models.json'),
+      JSON.stringify({ providers: { [PROVIDER_ID]: { apiKey: 'xg-inlined' } } }),
+    )
+    seed(
+      setActiveProfile(addProfile({ version: 1, profiles: {} }, 'proj-b', 'xg-proj-b'), 'proj-b'),
+    )
+
+    const cfg = await resolveProviderConfig()
+    expect(cfg.apiKey).toBe('xg-proj-b')
+    expect(cfg.profile).toBe('proj-b')
+    expect(cfg.keySource).toBe('profile')
+  })
+
+  it('honours $X_HERALD_PROFILE over the active pointer', async () => {
+    let store = addProfile({ version: 1, profiles: {} }, 'a', 'xg-a')
+    store = addProfile(store, 'b', 'xg-b')
+    seed(setActiveProfile(store, 'a'))
+    process.env.X_HERALD_PROFILE = 'b'
+
+    const cfg = await resolveProviderConfig()
+    expect(cfg.apiKey).toBe('xg-b')
+    expect(cfg.profile).toBe('b')
+  })
+
+  it('throws for an unknown $X_HERALD_PROFILE instead of silently using another key', async () => {
+    seed(addProfile({ version: 1, profiles: {} }, 'a', 'xg-a'))
+    process.env.X_HERALD_PROFILE = 'missing'
+    await expect(resolveProviderConfig()).rejects.toBeInstanceOf(UnknownProfileError)
+  })
+
+  it('lets a profile override baseUrl', async () => {
+    await writeFile(
+      join(dir, 'models.json'),
+      JSON.stringify({ providers: { [PROVIDER_ID]: { baseUrl: 'http://file-gw/api/v1' } } }),
+    )
+    seed(
+      setActiveProfile(
+        addProfile({ version: 1, profiles: {} }, 'p', 'xg-p', { baseUrl: 'http://prof-gw/api/v1' }),
+        'p',
+      ),
+    )
+    expect((await resolveProviderConfig()).baseUrl).toBe('http://prof-gw/api/v1')
+  })
+
+  it('falls back to env and auth.json when no profile is active', async () => {
+    seed(addProfile({ version: 1, profiles: {} }, 'p', 'xg-p'))
+    process.env.X_HERALD_API_KEY = 'xg-env'
+    const cfg = await resolveProviderConfig()
+    expect(cfg.apiKey).toBe('xg-env')
+    expect(cfg.keySource).toBe('env')
+    expect(cfg.profile).toBeUndefined()
   })
 })

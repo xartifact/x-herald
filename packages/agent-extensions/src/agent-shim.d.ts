@@ -48,6 +48,13 @@ interface ExtensionCommandContext {
     notify(message: string, level?: 'info' | 'warning' | 'error'): void
     setWidget(key: string, content: string[] | undefined): void
     setStatus(key: string, value: string | undefined): void
+    /**
+     * Interactive dialogs — both pi and omp expose these. Optional on purpose:
+     * RPC/print modes have no prompt surface and simply return undefined.
+     */
+    select?(title: string, options: string[]): Promise<string | undefined>
+    confirm?(title: string, message: string): Promise<boolean>
+    input?(title: string, placeholder?: string): Promise<string | undefined>
   }
   cwd: string
   hasUI: boolean

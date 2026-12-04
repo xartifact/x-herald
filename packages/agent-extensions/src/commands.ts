@@ -14,6 +14,14 @@ import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-c
 import { resolveProviderConfig } from './config.ts'
 import { diagnoseEntries } from './diagnose.ts'
 import {
+  defaultKeyDeps,
+  handleKeyAdd,
+  handleKeyRemove,
+  handleKeys,
+  handleUse,
+  type KeyCommandDeps,
+} from './keys.ts'
+import {
   buildRoleConfigSnippet,
   DEFAULT_THINKING_SUFFIX,
   roleSnippetSummary,
@@ -32,6 +40,8 @@ export interface CommandDeps {
   discoverModels: typeof discoverModels
   buildProviderConfig: typeof buildProviderConfig
   diagnoseEntries: typeof diagnoseEntries
+  /** Key-profile commands (keys / use / key add / key rm). */
+  keys?: KeyCommandDeps
 }
 
 const defaultDeps: CommandDeps = {
@@ -40,6 +50,7 @@ const defaultDeps: CommandDeps = {
   discoverModels,
   buildProviderConfig,
   diagnoseEntries,
+  keys: defaultKeyDeps,
 }
 
 // ---------------------------------------------------------------------------
@@ -51,12 +62,16 @@ async function handleRefresh(
   ctx: ExtensionCommandContext,
   deps: CommandDeps,
 ): Promise<void> {
-  const { baseUrl, apiKey, api } = await deps.resolveProviderConfig()
+  const { baseUrl, apiKey, api, configDir } = await deps.resolveProviderConfig()
   if (!apiKey) {
     ctx.ui.notify('No API key configured.', 'error')
     return
   }
   try {
+    // Drop omp's per-provider catalogue cache first: refresh is also how a
+    // user recovers from a failed switch, and a fresh row would otherwise
+    // survive the reload with the previous key's models.
+    await (deps.keys ?? defaultKeyDeps).invalidateModelCache(configDir, PROVIDER_ID)
     // Re-register with the same hooks; pi merges, so the dynamic
     // discovery hooks registered at startup are preserved.
     const fresh = await deps.discoverModels(apiKey)
@@ -175,6 +190,10 @@ function handleHelp(ctx: ExtensionCommandContext): void {
   ctx.ui.notify(
     [
       'x-herald sub-commands:',
+      '  /x-herald keys            list key profiles and the one in use',
+      '  /x-herald use [name]      switch to another key profile (reloads models)',
+      '  /x-herald key add <n> <k> [note]   save a named virtual key',
+      '  /x-herald key rm [name]   delete a saved key (local copy only)',
       '  /x-herald refresh   re-fetch /models and re-register the provider',
       '  /x-herald models    list models from the gateway catalogue (widget)',
       '  /x-herald setup     render omp modelRoles for virtual models (all :xhigh)',
@@ -189,15 +208,28 @@ function handleVersion(ctx: ExtensionCommandContext): void {
   ctx.ui.notify(`${PROVIDER_NAME} extension v${EXTENSION_VERSION} [${PROVIDER_ID}]`, 'info')
 }
 
+/** `args` after the sub-command word; key commands want the remainder verbatim. */
+function restArgs(args: string): string {
+  return args.trim().split(/\s+/).slice(1).join(' ')
+}
+
 // ---------------------------------------------------------------------------
 // Registration
 // ---------------------------------------------------------------------------
 
 export function registerXGateCommand(pi: ExtensionAPI, deps: CommandDeps = defaultDeps): void {
+  const keyDeps = deps.keys ?? defaultKeyDeps
   pi.registerCommand('x-herald', {
-    description: 'x-herald admin: refresh | setup | models | diagnose | help',
+    description: 'x-herald admin: keys | use | key | refresh | setup | models | diagnose | help',
     getArgumentCompletions(prefix) {
       const items = [
+        { value: 'keys', label: 'keys', description: 'List key profiles and the active one' },
+        {
+          value: 'use',
+          label: 'use',
+          description: 'Switch key profile (reloads the model catalogue)',
+        },
+        { value: 'key', label: 'key', description: 'Add (key add) or remove (key rm) a profile' },
         {
           value: 'refresh',
           label: 'refresh',
@@ -225,8 +257,26 @@ export function registerXGateCommand(pi: ExtensionAPI, deps: CommandDeps = defau
       return filtered.length > 0 ? filtered : null
     },
     handler: async (args, ctx) => {
-      const sub = (args.trim().split(/\s+/)[0] ?? '') as string
+      const words = args.trim().split(/\s+/)
+      const sub = words[0] ?? ''
       switch (sub) {
+        case 'keys':
+          await handleKeys(ctx, keyDeps)
+          return
+        case 'use':
+          await handleUse(pi, restArgs(args), ctx, keyDeps)
+          return
+        case 'key': {
+          const action = words[1] ?? ''
+          const actionArgs = words.slice(2).join(' ')
+          if (action === 'add') await handleKeyAdd(pi, actionArgs, ctx, keyDeps)
+          else if (action === 'rm' || action === 'remove') {
+            await handleKeyRemove(actionArgs, ctx, keyDeps)
+          } else {
+            ctx.ui.notify('Usage: /x-herald key add <name> <key> | key rm [name]', 'warning')
+          }
+          return
+        }
         case 'refresh':
           await handleRefresh(pi, ctx, deps)
           return

@@ -19,6 +19,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import YAML from 'js-yaml'
 
+import { activeProfile, loadKeyStore, PROFILE_ENV } from './credentials.ts'
 import { detectRuntime } from './runtime.ts'
 import { DEFAULT_BASE_URL, PROVIDER_ID, type AuthFile, type ModelsFile } from './types.ts'
 
@@ -97,25 +98,82 @@ export function resolveEnvRef(value: string | undefined): string | undefined {
 
 export interface ResolvedProviderConfig {
   runtime: 'pi' | 'omp' | 'prime'
+  /** Runtime agent config dir (where models/auth/keys live). */
+  configDir: string
   baseUrl: string
   apiKey: string | undefined
   api: string
+  /** Name of the profile that supplied the key, when one did. */
+  profile?: string
+  /** Where `apiKey` came from, for `keys`/diagnostics output. */
+  keySource?: 'profile' | 'models' | 'auth' | 'env'
 }
 
+/** Raised when `$X_HERALD_PROFILE` names a profile that does not exist. */
+export class UnknownProfileError extends Error {
+  constructor(readonly profile: string) {
+    super(
+      `unknown key profile "${profile}" — run \`/x-herald keys\` to list profiles, ` +
+        `or unset ${PROFILE_ENV}`,
+    )
+    this.name = 'UnknownProfileError'
+  }
+}
+
+/**
+ * Resolve provider settings.
+ *
+ * Key precedence (first hit wins):
+ *   1. `$X_HERALD_PROFILE` → that profile (throws when unknown: silently using
+ *      a different workspace's key is the failure mode this feature prevents)
+ *   2. the store's `active` profile
+ *   3. the models file's `apiKey` (`$ENV_VAR` refs resolved)
+ *   4. `auth.json["x-herald"].key` (pi only)
+ *   5. `$X_HERALD_API_KEY`
+ *
+ * Profiles outrank the models file on purpose: omp users inline `apiKey` in
+ * `models.yml`, and without this ordering a switch would be a no-op there.
+ */
 export async function resolveProviderConfig(): Promise<ResolvedProviderConfig> {
   const runtime = detectRuntime()
   const models = await loadModelsFile(runtime.configDir)
   const auth = await loadAuthFile(runtime.configDir)
   const entry = extractProviderEntry(models)
+  const store = loadKeyStore(runtime.configDir)
 
-  const baseUrl = entry.baseUrl ?? process.env.X_HERALD_BASE_URL ?? DEFAULT_BASE_URL
+  const requested = process.env[PROFILE_ENV]?.trim()
+  const selected = requested ? store.profiles[requested] : activeProfile(store)?.profile
+  if (requested && !selected) throw new UnknownProfileError(requested)
+  const selectedName = requested ?? store.active
 
-  const apiKey =
-    resolveEnvRef(entry.apiKey) ??
-    auth?.[PROVIDER_ID]?.key ??
-    resolveEnvRef(process.env.X_HERALD_API_KEY)
+  const fileKey = resolveEnvRef(entry.apiKey)
+  const authKey = auth?.[PROVIDER_ID]?.key
+  const envKey = resolveEnvRef(process.env.X_HERALD_API_KEY)
+
+  const apiKey = selected?.apiKey ?? fileKey ?? authKey ?? envKey
+  const keySource: ResolvedProviderConfig['keySource'] = selected
+    ? 'profile'
+    : fileKey
+      ? 'models'
+      : authKey
+        ? 'auth'
+        : envKey
+          ? 'env'
+          : undefined
+
+  const baseUrl =
+    selected?.baseUrl ?? entry.baseUrl ?? process.env.X_HERALD_BASE_URL ?? DEFAULT_BASE_URL
 
   const api = entry.api ?? 'openai-completions'
 
-  return { runtime: runtime.name, baseUrl, apiKey, api }
+  const resolved: ResolvedProviderConfig = {
+    runtime: runtime.name,
+    configDir: runtime.configDir,
+    baseUrl,
+    apiKey,
+    api,
+  }
+  if (selected && selectedName) resolved.profile = selectedName
+  if (keySource) resolved.keySource = keySource
+  return resolved
 }

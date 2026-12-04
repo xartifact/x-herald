@@ -16,6 +16,7 @@ let fetchResult: () => Promise<GatewayModelEntry[]> = async () => []
 const deps: CommandDeps = {
   resolveProviderConfig: async () => ({
     runtime: 'pi' as const,
+    configDir: '/tmp/x-herald-test-agent',
     baseUrl: 'http://localhost:5005/api/v1',
     apiKey: currentApiKey,
     api: 'openai-completions',

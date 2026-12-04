@@ -85,18 +85,46 @@ restart omp).
 
 ## Configuration precedence
 
-| Setting    | Order (first wins)                                                |
-| ---------- | ----------------------------------------------------------------- |
-| `baseUrl`  | `models.json` / `models.yml` → `$X_HERALD_BASE_URL` → `http://localhost:5005/api/v1` |
-| `apiKey`   | `models.{json,yml}.apiKey` → `auth.json["x-herald"].key` [pi] → `$X_HERALD_API_KEY` |
-| `api`      | `models.{json,yml}.api` → `"openai-completions"`                       |
+| Setting   | Order (first wins)                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| `apiKey`  | `$X_HERALD_PROFILE` → active key profile → `models.{json,yml}.apiKey` → `auth.json["x-herald"].key` [pi] → `$X_HERALD_API_KEY` |
+| `baseUrl` | profile's `baseUrl` → `models.json` / `models.yml` → `$X_HERALD_BASE_URL` → `http://localhost:5005/api/v1` |
+| `api`     | `models.{json,yml}.api` → `"openai-completions"`                                                   |
+
+Key profiles outrank the models file **on purpose**: omp users inline `apiKey`
+in `models.yml`, and without this ordering `/x-herald use` would be a silent
+no-op. `$X_HERALD_PROFILE` naming a profile that does not exist is an error,
+not a fallback — silently using another workspace's key is the exact failure
+this ordering prevents.
 
 `models.json` is the pi/prime-agent convention, `models.yml` the omp one;
 both `apiKey` fields may use `$ENV_VAR` / `${ENV_VAR}` syntax, resolved
 before the fetch. omp and prime-agent store credentials in storage not
 readable from extensions (omp's SQLite AuthStorage; empty auth.json under
-prime until login), so their users inline `apiKey` in the models file or
-use the env var.
+prime until login), so their users inline `apiKey` in the models file, use
+the env var, or — simplest for per-project switching — a key profile.
+
+### Key profiles (switching workspaces without editing files)
+
+The gateway derives the workspace from the virtual key, so switching projects
+is switching keys. Profiles live in `<runtime config dir>/x-herald-keys.json`
+(mode 0600) and hold only the local copy:
+
+```bash
+/x-herald key add xaio2 xg_…      # save; the first profile becomes active
+/x-herald key add default xg_…    # add another
+/x-herald keys                    # list; keys are shown masked
+/x-herald use xaio2               # switch: re-registers provider + reloads models
+/x-herald key rm default          # delete a profile (does not touch the gateway)
+```
+
+`/x-herald use` also drops omp's per-provider catalogue cache, so the model
+list matches the new workspace immediately instead of after the 24 h TTL.
+Per-project pinning without an interactive command:
+
+```bash
+export X_HERALD_PROFILE=xaio2   # in the project's shell / direnv
+```
 
 ### Ports
 
@@ -184,12 +212,16 @@ bun run ci
 
 | Sub-command       | What it does                                                              |
 | ----------------- | ------------------------------------------------------------------------- |
-| `/x-herald refresh` | Re-fetch `/models` and re-register the provider (no `/reload` needed).    |
+| `/x-herald keys` | List saved key profiles (masked) and which one is in use. |
+| `/x-herald use [name]` | Switch profile: re-registers the provider and reloads the catalogue; omitting the name opens a selector. |
+| `/x-herald key add <name> <key> [note]` | Save a named virtual key. The first profile becomes active. |
+| `/x-herald key rm [name]` | Delete a saved profile (local copy only; the gateway key is untouched). |
+| `/x-herald refresh` | Re-fetch `/models` and re-register the provider (no `/reload` needed). Also clears omp's catalogue cache, so it is the recovery step after a failed switch. |
 | `/x-herald setup`   | Render an omp `modelRoles` fragment for the gateway virtual models, each role pinned to `:xhigh` for pasting into `~/.omp/agent/config.yml`. |
 | `/x-herald diagnose`| Fetch `/models` and validate against `schemas/v1-models.schema.json`. Result is rendered in a widget above the editor; notification shows pass/fail count. |
 | `/x-herald version` | Show extension version.                                                   |
 | `/x-herald help`    | Show sub-command reference.                                               |
-Autocomplete (when typing `/x-herald `) suggests `refresh`, `setup`, `models`, `diagnose`, `version`, `help`.
+Autocomplete (when typing `/x-herald `) suggests `keys`, `use`, `key`, `refresh`, `setup`, `models`, `diagnose`, `version`, `help`.
 
 ## Refreshing the model list
 

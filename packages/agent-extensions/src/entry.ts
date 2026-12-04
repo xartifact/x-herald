@@ -57,11 +57,25 @@ export default async function (pi: ExtensionAPI): Promise<void> {
   // Always register the command — even if /models fails, /x-herald help is useful.
   registerXGateCommand(pi)
 
-  const { baseUrl, apiKey, api } = await resolveProviderConfig()
+  let config
+  try {
+    config = await resolveProviderConfig()
+  } catch (err) {
+    // A stale $X_HERALD_PROFILE must be loud: falling back to another key
+    // would send this project's traffic to a different workspace.
+    const msg = err instanceof Error ? err.message : String(err)
+    process.stderr.write(
+      `[${PROVIDER_ID}] ${msg}; leaving runtime's models in place. ` +
+        'Fix it with /x-herald use <profile> or unset $X_HERALD_PROFILE.\n',
+    )
+    return
+  }
+  const { baseUrl, apiKey, api } = config
   if (!apiKey) {
     process.stderr.write(
       `[${PROVIDER_ID}] no apiKey configured (set one in models.{json,yml}, ` +
-        `auth.json [pi only], or $X_HERALD_API_KEY); leaving runtime's models in place.\n`,
+        `auth.json [pi only], or $X_HERALD_API_KEY; or /x-herald key add); ` +
+        `leaving runtime's models in place.\n`,
     )
     return
   }

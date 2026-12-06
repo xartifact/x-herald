@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { storageGet } from '@xartifact/x-herald-shared'
+
 // 与后端 apps/gateway/src/lib/console-log-bus.ts 的类型对齐
 export type ConsoleLogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace'
 
@@ -78,7 +80,7 @@ export function useConsoleLogs(options: UseConsoleLogsOptions = {}) {
     const controller = new AbortController()
     abortRef.current = controller
 
-    const token = localStorage.getItem('admin_token')
+    const token = storageGet('admin_token')
     const query = minLevel && minLevel !== 'warn' ? `?level=${minLevel}` : ''
     fetch(`/api/console-logs/live${query}`, {
       signal: controller.signal,

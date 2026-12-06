@@ -5,6 +5,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { storageRemove, storageSet } from '@xartifact/x-herald-shared'
+
 import { get, post } from '../lib/api-client'
 
 import type { AuthResponse, AuthMeResponse } from '@xartifact/x-herald-shared'
@@ -17,7 +19,7 @@ export function useLogin() {
     mutationFn: (password: string) =>
       post<AuthResponse>('/api/auth/login', { password }, { requiresAuth: false }),
     onSuccess: (data) => {
-      localStorage.setItem('admin_token', data.token)
+      storageSet('admin_token', data.token)
       toast.success('登录成功')
     },
     onError: (error: unknown) => {
@@ -46,7 +48,7 @@ export function useAuthMe(options?: { enabled?: boolean }) {
 export function useLogout() {
   return useMutation({
     mutationFn: async () => {
-      localStorage.removeItem('admin_token')
+      storageRemove('admin_token')
     },
     onSuccess: () => {
       toast.success('已退出登录')

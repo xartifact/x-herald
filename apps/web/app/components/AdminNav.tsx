@@ -3,7 +3,14 @@ import React from 'react'
 import { LogOut, Pencil, Plus, Trash2, Layers } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { APP_VERSION, BUILD_REF, GIT_COMMIT_HASH } from '@xartifact/x-herald-shared'
+import {
+  APP_VERSION,
+  BUILD_REF,
+  GIT_COMMIT_HASH,
+  storageGet,
+  storageRemove,
+  storageSet,
+} from '@xartifact/x-herald-shared'
 
 import { Button, AppearanceControls } from '@xartifact/x-herald-ui'
 import {
@@ -29,7 +36,7 @@ function WorkspaceSwitcher() {
   }, [queryClient])
 
   React.useEffect(() => {
-    const storedId = localStorage.getItem('active_workspace_id') ?? ''
+    const storedId = storageGet('active_workspace_id') ?? ''
     setActiveId(storedId)
     void get<Workspace[]>('/api/workspaces')
       .then((rows) => {
@@ -37,7 +44,7 @@ function WorkspaceSwitcher() {
         if (!rows.some((row) => row.id === storedId)) {
           const defaultWorkspace = rows.find((row) => row.isDefault) ?? rows[0]
           if (defaultWorkspace) {
-            localStorage.setItem('active_workspace_id', defaultWorkspace.id)
+            storageSet('active_workspace_id', defaultWorkspace.id)
             setActiveId(defaultWorkspace.id)
             if (storedId) {
               window.dispatchEvent(new Event('workspace-changed'))
@@ -53,7 +60,7 @@ function WorkspaceSwitcher() {
   const refresh = async () => setWorkspaces(await get<Workspace[]>('/api/workspaces'))
   const switchTo = (id: string) => {
     if (id === activeId) return
-    localStorage.setItem('active_workspace_id', id)
+    storageSet('active_workspace_id', id)
     setActiveId(id)
     window.dispatchEvent(new Event('workspace-changed'))
     refreshWorkspaceData()
@@ -178,7 +185,7 @@ export default function AdminNav() {
               variant="ghost"
               size="sm"
               onClick={() => {
-                localStorage.removeItem('admin_token')
+                storageRemove('admin_token')
                 window.location.href = '/login'
               }}
             >

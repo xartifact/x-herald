@@ -3,6 +3,8 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Check, Monitor, Moon, Palette, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 
+import { storageGet, storageSet } from '@xartifact/x-herald-shared'
+
 import {
   Button,
   DropdownMenu,
@@ -56,7 +58,7 @@ const AppearanceContext = createContext<{
 
 function readPalette(): PaletteId {
   try {
-    const value = localStorage.getItem(PALETTE_KEY)
+    const value = storageGet(PALETTE_KEY)
     return validPalette(value) ? value : 'iris'
   } catch {
     return 'iris'
@@ -69,7 +71,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     updatePalette(id)
     document.documentElement.dataset.xartifactPalette = id
     try {
-      localStorage.setItem(PALETTE_KEY, id)
+      storageSet(PALETTE_KEY, id)
     } catch {
       /* In-memory preferences remain usable. */
     }

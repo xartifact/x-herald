@@ -2,6 +2,8 @@
  * API 客户端 - 统一的 HTTP 请求封装
  */
 
+import { storageGet } from '@xartifact/x-herald-shared'
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -36,14 +38,15 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     ...(headers as Record<string, string>),
   }
 
-  // 自动添加认证 token
+  // 自动添加认证 token。storage 在受限上下文会抛异常，统一走安全封装：
+  // 裸调用会让 async 函数变成未捕获的 promise rejection，并丢掉鉴权头。
   if (requiresAuth && typeof window !== 'undefined') {
-    const token = localStorage.getItem('admin_token')
+    const token = storageGet('admin_token')
     if (token) {
       finalHeaders['Authorization'] = `Bearer ${token}`
     }
     if (endpoint.startsWith('/api/')) {
-      const workspaceId = localStorage.getItem('active_workspace_id')
+      const workspaceId = storageGet('active_workspace_id')
       if (workspaceId) finalHeaders['X-Workspace-Id'] = workspaceId
     }
   }

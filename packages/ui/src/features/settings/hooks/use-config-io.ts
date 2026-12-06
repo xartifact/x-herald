@@ -1,14 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { storageGet } from '@xartifact/x-herald-shared'
 import type { ExportFormat, ImportResult } from '@xartifact/x-herald-shared'
 import { post } from '@xartifact/x-herald-ui'
 
 async function exportConfigFn(): Promise<Blob> {
   // Blob 下载 — 使用 raw fetch（api-client 仅支持 JSON）
-  const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null
-  const workspaceId =
-    typeof window !== 'undefined' ? localStorage.getItem('active_workspace_id') : null
+  const token = typeof window !== 'undefined' ? storageGet('admin_token') : null
+  const workspaceId = typeof window !== 'undefined' ? storageGet('active_workspace_id') : null
   const headers: Record<string, string> = {}
   if (token) headers['Authorization'] = `Bearer ${token}`
   if (workspaceId) headers['X-Workspace-Id'] = workspaceId

@@ -13,6 +13,8 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { storageGet } from '@xartifact/x-herald-shared'
+
 import { useLiveLogs, type LiveStreamItem } from '../hooks/use-live-logs'
 import { Badge } from '../../../shared/components/ui/badge'
 import { Button } from '../../../shared/components/ui/button'
@@ -21,9 +23,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../../shared/compon
 const API_BASE = '/api'
 
 function authHeaders() {
-  const workspaceId = localStorage.getItem('active_workspace_id')
+  const workspaceId = storageGet('active_workspace_id')
   return {
-    Authorization: `Bearer ${localStorage.getItem('admin_token') || ''}`,
+    Authorization: `Bearer ${storageGet('admin_token') || ''}`,
     ...(workspaceId ? { 'X-Workspace-Id': workspaceId } : {}),
   }
 }

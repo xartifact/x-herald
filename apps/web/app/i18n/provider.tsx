@@ -24,6 +24,8 @@ import {
   translate,
   type MessageKey,
   type MessageParams,
+  storageGet,
+  storageSet,
 } from '@xartifact/x-herald-shared'
 
 /** `localStorage` keys. Namespaced so they cannot collide with app state. */
@@ -56,7 +58,7 @@ const I18nContext = createContext<I18nContextValue | null>(null)
  */
 function readStored(key: string): string | null {
   try {
-    return globalThis.localStorage?.getItem(key) ?? null
+    return storageGet(key)
   } catch {
     return null
   }
@@ -69,7 +71,7 @@ function readStored(key: string): string | null {
  */
 function writeStored(key: string, value: string): void {
   try {
-    globalThis.localStorage?.setItem(key, value)
+    storageSet(key, value)
   } catch {
     // Persistence is a convenience; failing it must not break the switch.
   }

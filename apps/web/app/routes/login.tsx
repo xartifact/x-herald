@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
+import { storageGet } from '@xartifact/x-herald-shared'
 import { useEffect, useState } from 'react'
 import { useTheme } from 'next-themes'
 import {
@@ -32,7 +33,7 @@ export function LoginPage() {
 
   // 检查是否已登录
   useEffect(() => {
-    const token = localStorage.getItem('admin_token')
+    const token = storageGet('admin_token')
     if (token) {
       navigate({ to: '/admin' })
     }

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 
+import { storageGet } from '@xartifact/x-herald-shared'
+
 export type AnalysisMode = 'full' | 'system' | 'user' | 'selected'
 
 export interface AnalysisResult {
@@ -81,9 +83,9 @@ export function useMessageAnalysis({ logId, selectedIndices }: UseMessageAnalysi
     setExpanded(true)
     setActiveMode(mode)
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : ''
+      const token = typeof window !== 'undefined' ? (storageGet('admin_token') ?? '') : ''
       const workspaceId =
-        typeof window !== 'undefined' ? localStorage.getItem('active_workspace_id') : ''
+        typeof window !== 'undefined' ? (storageGet('active_workspace_id') ?? '') : ''
       const body = mode === 'selected' ? { indices: selectedIndices } : { mode }
       const response = await fetch(`/api/logs/${logId}/analyze`, {
         method: 'POST',

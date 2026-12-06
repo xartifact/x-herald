@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import AdminNav from '../components/AdminNav'
 import { AdminSidebar } from '../components/admin-sidebar'
+import { storageGet, storageRemove } from '@xartifact/x-herald-shared'
 
 export function AdminLayout() {
-  const [token] = useState(() => localStorage.getItem('admin_token'))
+  const [token] = useState(() => storageGet('admin_token'))
   const [verified, setVerified] = useState(false)
 
   useEffect(() => {
@@ -21,7 +22,7 @@ export function AdminLayout() {
       .then((r) => {
         if (r.ok) setVerified(true)
         else {
-          localStorage.removeItem('admin_token')
+          storageRemove('admin_token')
           window.location.href = '/login'
         }
       })

@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { storageGet } from '@xartifact/x-herald-shared'
 import type { InstanceAgentResponse, AgentExecution } from '@xartifact/x-herald-shared'
 import { Button } from '../../../shared/components/ui/button'
 import { generateId } from '../../../shared/lib/utils'
@@ -53,7 +54,7 @@ export function InstanceAiChat({ instanceId, instanceName }: InstanceAiChatProps
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('admin_token') || ''}`,
+          Authorization: `Bearer ${storageGet('admin_token') || ''}`,
         },
         body: JSON.stringify({ messages: nextMessages }),
       })
@@ -107,7 +108,7 @@ export function InstanceAiChat({ instanceId, instanceName }: InstanceAiChatProps
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('admin_token') || ''}`,
+          Authorization: `Bearer ${storageGet('admin_token') || ''}`,
         },
         body: JSON.stringify({ previousConfig: record.previousConfig }),
       })

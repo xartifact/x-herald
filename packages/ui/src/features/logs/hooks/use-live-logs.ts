@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 
 import { useQueryClient } from '@tanstack/react-query'
 
+import { storageGet } from '@xartifact/x-herald-shared'
+
 import { logKeys } from './log-types'
 
 // Backend event type (apps/gateway/src/gateway/services/log-event-bus.ts)
@@ -77,8 +79,8 @@ export function useLiveLogs(enabled = true) {
     const controller = new AbortController()
     abortRef.current = controller
 
-    const token = localStorage.getItem('admin_token')
-    const workspaceId = localStorage.getItem('active_workspace_id')
+    const token = storageGet('admin_token')
+    const workspaceId = storageGet('active_workspace_id')
     fetch('/api/logs/live', {
       signal: controller.signal,
       headers: {

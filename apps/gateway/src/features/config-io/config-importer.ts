@@ -1,5 +1,9 @@
 import { and, eq, inArray } from '@xartifact/x-herald-db'
-import type { CircuitBreakerConfig, TtfbTimeoutConfig } from '@xartifact/x-herald-shared'
+import {
+  normalizeModelCapabilities,
+  type CircuitBreakerConfig,
+  type TtfbTimeoutConfig,
+} from '@xartifact/x-herald-shared'
 
 import { getDatabase } from '../../index'
 import { rootLogger } from '../../index'
@@ -102,7 +106,7 @@ export async function importConfig(
             displayName: g.displayName,
             description: g.description,
             category: g.category,
-            capabilities: g.capabilities as never,
+            capabilities: normalizeModelCapabilities(g.capabilities),
             supportedProtocols: g.supportedProtocols,
             enabled: g.enabled,
             metadata: g.metadata as never,
@@ -121,7 +125,7 @@ export async function importConfig(
             displayName: g.displayName,
             description: g.description,
             category: g.category,
-            capabilities: g.capabilities as never,
+            capabilities: normalizeModelCapabilities(g.capabilities),
             supportedProtocols: g.supportedProtocols,
             enabled: g.enabled,
             metadata: g.metadata as never,

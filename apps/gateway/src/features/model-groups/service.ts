@@ -14,12 +14,13 @@ import {
   type NewModelGroup,
   type NewModelInstance,
 } from '@xartifact/x-herald-db'
-import type {
-  InstanceConfig,
-  InstanceCost,
-  InstanceTestResult,
-  ModelCapabilities,
-  RoutingConfig,
+import {
+  normalizeModelCapabilities,
+  type InstanceConfig,
+  type InstanceCost,
+  type InstanceTestResult,
+  type ModelCapabilities,
+  type RoutingConfig,
 } from '@xartifact/x-herald-shared'
 import { DEFAULT_WORKSPACE_ID } from '../workspaces/context'
 
@@ -539,14 +540,7 @@ export async function createGroup(
     aliases: data.aliases || [],
     description: data.description,
     category: data.category || 'chat',
-    capabilities: data.capabilities || {
-      streaming: true,
-      functionCalling: false,
-      vision: false,
-      jsonMode: false,
-      maxTokens: 4096,
-      contextWindow: 8192,
-    },
+    capabilities: normalizeModelCapabilities(data.capabilities),
     supportedProtocols: data.supportedProtocols || ['openai'],
     routingConfig: data.routingConfig,
     metadata: data.metadata,
@@ -571,7 +565,9 @@ export async function updateGroup(
       ...(data.aliases !== undefined && { aliases: data.aliases }),
       ...(data.description !== undefined && { description: data.description }),
       ...(data.category !== undefined && { category: data.category }),
-      ...(data.capabilities !== undefined && { capabilities: data.capabilities }),
+      ...(data.capabilities !== undefined && {
+        capabilities: normalizeModelCapabilities(data.capabilities),
+      }),
       ...(data.supportedProtocols !== undefined && { supportedProtocols: data.supportedProtocols }),
       ...(data.routingConfig !== undefined && { routingConfig: data.routingConfig }),
       ...(data.metadata !== undefined && { metadata: data.metadata }),

@@ -154,6 +154,41 @@ describe('model-groups API', () => {
     expect(isIsoString(body.data.updatedAt)).toBe(true)
   })
 
+  it('normalizes sparse capabilities on create so readers never see partial objects', async () => {
+    // The CLI documents capabilities as sparse (`{"streaming":true}`), and the
+    // control panel dereferences contextWindow/maxTokens directly.
+    const res = await authPost(ctx, '/api/model-groups', {
+      name: uniqueName('SparseCaps'),
+      capabilities: { streaming: false },
+    })
+    const { status, body } = await parseJson<ModelGroup>(res)
+    expect(status).toBe(201)
+
+    const cap = body.data.capabilities
+    expect(cap.streaming).toBe(false) // provided value wins
+    expect(cap.functionCalling).toBe(false)
+    expect(cap.vision).toBe(false)
+    expect(cap.jsonMode).toBe(false)
+    expect(cap.contextWindow).toBe(8192)
+    expect(cap.maxTokens).toBe(4096)
+  })
+
+  it('normalizes sparse capabilities on update', async () => {
+    const created = await authPost(ctx, '/api/model-groups', { name: uniqueName('UpdCaps') })
+    const { body: createdBody } = await parseJson<ModelGroup>(created)
+    const id = createdBody.data.id
+
+    const res = await authPut(ctx, `/api/model-groups/${id}`, {
+      capabilities: { vision: true, contextWindow: 128000 },
+    })
+    const { status, body } = await parseJson<ModelGroup>(res)
+    expect(status).toBe(200)
+    expect(body.data.capabilities.vision).toBe(true)
+    expect(body.data.capabilities.contextWindow).toBe(128000)
+    expect(typeof body.data.capabilities.maxTokens).toBe('number')
+    expect(typeof body.data.capabilities.jsonMode).toBe('boolean')
+  })
+
   it('GET /api/model-groups/instances returns 200', async () => {
     const res = await authGet(ctx, '/api/model-groups/instances')
     const { status, body } = await parseJson<ModelInstance[]>(res)

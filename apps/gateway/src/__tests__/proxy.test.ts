@@ -47,6 +47,27 @@ function disableSameProtocolPassthrough() {
   delete process.env.GATEWAY_SAME_PROTOCOL_PASSTHROUGH
 }
 
+it('keeps max_completion_tokens on a streaming OpenAI request through the transformer', async () => {
+  disableSameProtocolPassthrough()
+  const env = await createProxyTestEnv({ protocol: 'openai' })
+  try {
+    env.upstream.setStreamResponse(openaiChatCompletionChunks({ content: 'Hi' }))
+    const res = await env.proxyChat({
+      model: env.accessModelName,
+      messages: [{ role: 'user', content: 'Hi' }],
+      stream: true,
+      max_completion_tokens: 131072,
+    })
+    expect(res.status).toBe(200)
+    expect(await readSSEStream(res)).toContain('[DONE]')
+    const { body } = env.upstream.lastRequest()
+    expect(body).toMatchObject({ max_completion_tokens: 131072 })
+    expect(body).not.toHaveProperty('max_tokens')
+  } finally {
+    await env.close()
+  }
+})
+
 describe('OpenAI proxy passthrough', () => {
   let env: ProxyTestEnv
 

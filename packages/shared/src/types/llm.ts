@@ -205,6 +205,8 @@ export interface StandardRequest {
   // 元数据（不参与协议转换，仅传递）
   metadata?: {
     originalProvider?: string
+    /** OpenAI 客户端提供的输出预算字段，供同协议转发还原。 */
+    originalMaxTokensField?: 'max_tokens' | 'max_completion_tokens'
     targetProvider?: string
     routingDecision?: string
     [key: string]: unknown

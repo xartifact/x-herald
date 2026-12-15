@@ -8,6 +8,8 @@ import type { OpenAIRequest } from './types'
  */
 export function normalizeOpenAIRequest(request: unknown, ctx: TransformerContext): StandardRequest {
   const openaiReq = request as OpenAIRequest
+  const budgetField =
+    openaiReq.max_completion_tokens != null ? 'max_completion_tokens' : 'max_tokens'
 
   const outputConfig = openaiReq.response_format
     ? {
@@ -20,7 +22,7 @@ export function normalizeOpenAIRequest(request: unknown, ctx: TransformerContext
     model: openaiReq.model,
     messages: convertMessages(openaiReq.messages),
     temperature: openaiReq.temperature,
-    max_tokens: openaiReq.max_completion_tokens ?? openaiReq.max_tokens,
+    max_tokens: openaiReq[budgetField],
     top_p: openaiReq.top_p,
     frequency_penalty: openaiReq.frequency_penalty,
     presence_penalty: openaiReq.presence_penalty,
@@ -38,6 +40,7 @@ export function normalizeOpenAIRequest(request: unknown, ctx: TransformerContext
     metadata: {
       originalProvider: 'openai',
       ...ctx.metadata,
+      ...(openaiReq[budgetField] != null && { originalMaxTokensField: budgetField }),
     },
   }
 }

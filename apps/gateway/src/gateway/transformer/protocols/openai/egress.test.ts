@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test'
 import type { StandardRequest, TransformerContext } from '@xartifact/x-herald-shared'
 
 import { adaptOpenAIRequest } from './egress'
+import { normalizeOpenAIRequest } from './ingress'
 
 /**
  * 输出长度参数名必须能按实例配置切换。
@@ -32,6 +33,33 @@ const request = {
 } as unknown as StandardRequest
 
 describe('openai egress / max tokens field', () => {
+  it('preserves the client field and value across OpenAI normalization', async () => {
+    for (const field of ['max_completion_tokens', 'max_tokens']) {
+      const ctx = ctxWith()
+      const normalized = normalizeOpenAIRequest(
+        { model: 'Agent', messages: request.messages, stream: true, [field]: 131072 },
+        ctx,
+      )
+      const { body } = await adaptOpenAIRequest(normalized, ctx)
+      const sent = body as Record<string, unknown>
+      expect(sent[field]).toBe(131072)
+      expect(sent[field === 'max_tokens' ? 'max_completion_tokens' : 'max_tokens']).toBeUndefined()
+    }
+  })
+
+  it('applies the instance override without changing the field for later attempts', async () => {
+    const normalized = normalizeOpenAIRequest(
+      { ...request, max_completion_tokens: 131072 },
+      ctxWith(),
+    )
+    const first = await adaptOpenAIRequest(normalized, ctxWith({ maxTokensField: 'max_tokens' }))
+    expect(first.body).toMatchObject({ max_tokens: 131072 })
+    expect(first.body).not.toHaveProperty('max_completion_tokens')
+    const next = await adaptOpenAIRequest(normalized, ctxWith({ maxTokensField: 'bogus' }))
+    expect(next.body).toMatchObject({ max_completion_tokens: 131072 })
+    expect(next.body).not.toHaveProperty('max_tokens')
+  })
+
   it('sends max_tokens by default (backward compatible)', async () => {
     const { body } = await adaptOpenAIRequest(request, ctxWith())
     const sent = body as Record<string, unknown>

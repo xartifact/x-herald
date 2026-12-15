@@ -5,6 +5,11 @@
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_ref" = "(delete)" ] && continue
+  bun scripts/merge-policy.mjs "$local_sha" || exit 1
+done
+
 echo "==> format + lint + typecheck"
 bun run check
 if [ $? -ne 0 ]; then

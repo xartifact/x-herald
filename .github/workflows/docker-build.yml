@@ -30,11 +30,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
           # 固定版本：`latest` 会让依赖解析随上游发布漂移，同一份代码今天绿明天红。
           # 升级 bun 应是一次显式提交，而不是 CI 的副作用。
           bun-version: 1.4.2
+      - name: Reject non-release merges (exclude GitHub's synthetic PR merge)
+        run: bun scripts/merge-policy.mjs "${{ github.event.pull_request.head.sha || github.sha }}"
       # --frozen-lockfile：CI 只验证锁文件，不重新解析依赖。配合下面的
       # `drizzle-orm` override，避免同一依赖被解析成两份 peer 实例
       # （两份 `.SQL` 类型互不兼容，表现为 typecheck 报 SQL<unknown> 不可赋值）。

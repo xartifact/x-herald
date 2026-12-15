@@ -50,7 +50,7 @@ exit "$STATUS"
 
 ## 二、钩子：三段，职责不同
 
-`.vite-hooks/` 经 `core.hooksPath .vite-hooks/_` 生效；`_/h` 是转发器，真实脚本在 `.vite-hooks/<name>`。
+`.vite-hooks/` 通过 `git config core.hooksPath .vite-hooks` 直接启用。
 
 | 钩子 | 内容 | 为什么这样切 |
 |---|---|---|
@@ -69,7 +69,8 @@ exit "$STATUS"
 - `<type>[(scope)]: <subject>`，`!` 标记破坏性变更
 - 类型白名单：`feat fix docs style refactor perf test build ci chore revert`
 - subject ≤ 72 字符、不以句号结尾、首字母小写
-- 豁免 `Merge ` / `Revert ` 开头
+- 保留 `Revert ` 豁免。只允许以 Git 默认标题合并版本分支（如 `release/v1.2.3`、`release/1.2.3`）或版本标签（如 `v1.2.3`），其他分支使用 rebase 或 squash。
+- `scripts/merge-policy.mjs` 在 pre-push 和 GitHub Actions 中遍历实际合并节点，要求恰好两个父提交且标题符合版本规则。PR 检查源分支 HEAD，排除 GitHub 临时合并。
 
 scope 用受影响层，多个逗号分隔：`fix(gateway,web,ui): ...`。
 

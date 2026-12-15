@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync, readdirSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 
 /**
@@ -210,3 +212,53 @@ describe('CLI release chain', () => {
 function testNeedsDeployGuard(needs: string | undefined): string | undefined {
   return needs
 }
+
+describe('release-only merge policy', () => {
+  it('rejects renamed merges before and after conflict resolution', () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'herald-merge-'))
+    function check(file: string, subject: string) {
+      const path = resolve(dir, file)
+      writeFileSync(path, subject)
+      return spawnSync(process.execPath, ['scripts/commit-msg.mjs', path], { cwd: root }).status
+    }
+    try {
+      const subject = 'fix(ci): ordinary change'
+      expect(check('COMMIT_EDITMSG', subject)).toBe(0)
+      expect(check('MERGE_MSG', subject)).toBe(1)
+      expect(check('MERGE_MSG', "Merge branch 'release/v1.2.3'")).toBe(0)
+      writeFileSync(resolve(dir, 'MERGE_HEAD'), 'abc123\n')
+      expect(check('COMMIT_EDITMSG', subject)).toBe(1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('accepts only two-parent merges with Git release titles', async () => {
+    const { isReleaseMerge } = await import('./merge-policy.mjs')
+    for (const subject of [
+      "Merge branch 'release/1.2.3'",
+      "Merge remote-tracking branch 'origin/release/v1.2.3-rc.1' into main",
+      "Merge tag 'v1.2.3'",
+    ]) {
+      expect(isReleaseMerge(subject, 2)).toBe(true)
+      expect(isReleaseMerge(subject, 3)).toBe(false)
+    }
+    for (const subject of [
+      "Merge remote-tracking branch 'origin/main'",
+      "Merge branch 'release/latest'",
+      "Merge branch 'feature/1.2.3'",
+      'Merge pull request #123 from user/topic',
+      'fix(ci): disguise a merge',
+    ]) {
+      expect(isReleaseMerge(subject, 2)).toBe(false)
+    }
+  })
+
+  it('checks actual history on push and PR heads without the synthetic GitHub merge', () => {
+    expect(prePush).toContain('bun scripts/merge-policy.mjs "$local_sha"')
+    expect(workflow).toContain('fetch-depth: 0')
+    expect(workflow).toContain(
+      'bun scripts/merge-policy.mjs "${{ github.event.pull_request.head.sha || github.sha }}"',
+    )
+  })
+})

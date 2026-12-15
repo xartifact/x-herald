@@ -12,11 +12,13 @@
  *   - Imperative mood (lowercase first letter after type)
  *
  * Bypassed (valid without validation):
- *   - Merge commits: starts with "Merge "
+ *   - Version merges only (see merge-policy.mjs)
  *   - Revert commits: starts with "Revert "
  *   - Initial commit: empty subject after type (rare)
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { isReleaseMerge } from './merge-policy.mjs'
 
 const COMMIT_MSG_FILE = process.argv[2]
 if (!COMMIT_MSG_FILE) {
@@ -48,8 +50,17 @@ if (!subject) {
   process.exit(1)
 }
 
-// Bypass merge / revert / squash-template-style commits
-if (/^Merge\b/.test(subject) || /^Revert\b/.test(subject)) {
+// Automatic merges use MERGE_MSG. After conflict resolution Git keeps MERGE_HEAD.
+const pending = join(dirname(COMMIT_MSG_FILE), 'MERGE_HEAD')
+if (basename(COMMIT_MSG_FILE) === 'MERGE_MSG' || existsSync(pending) || /^Merge\b/.test(subject)) {
+  const parents = existsSync(pending)
+    ? 1 + readFileSync(pending, 'utf8').trim().split('\n').length
+    : 2
+  if (isReleaseMerge(subject, parents)) process.exit(0)
+  console.error('Only release merges are allowed. Rebase or squash the branch instead.')
+  process.exit(1)
+}
+if (/^Revert\b/.test(subject)) {
   process.exit(0)
 }
 

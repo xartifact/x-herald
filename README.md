@@ -4,7 +4,7 @@
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
 
-[![Runtime](https://img.shields.io/badge/runtime-Bun%201.3%2B-f9f1e5?logo=bun)]() [![Tests](https://img.shields.io/badge/tests-1900%2B%20pass-brightgreen)]() [![License](https://img.shields.io/badge/license-MIT-blue)]()
+[![Runtime](https://img.shields.io/badge/runtime-Bun%201.3%2B-f9f1e5?logo=bun)]() [![Tests](https://img.shields.io/badge/tests-1900%2B%20pass-brightgreen)]() [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 ---
 
@@ -228,7 +228,7 @@ Image: `ghcr.io/xartifact/x-herald:alpha`
 
 ## License
 
-MIT
+x-herald is licensed under the [Apache License 2.0](LICENSE). The [agent extensions](packages/agent-extensions/LICENSE) retain their MIT license.
 
 ## Acknowledgements
 

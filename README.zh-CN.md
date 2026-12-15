@@ -4,7 +4,7 @@
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
 
-[![Runtime](https://img.shields.io/badge/runtime-Bun%201.3%2B-f9f1e5?logo=bun)]() [![Tests](https://img.shields.io/badge/tests-1900%2B%20pass-brightgreen)]() [![License](https://img.shields.io/badge/license-MIT-blue)]()
+[![Runtime](https://img.shields.io/badge/runtime-Bun%201.3%2B-f9f1e5?logo=bun)]() [![Tests](https://img.shields.io/badge/tests-1900%2B%20pass-brightgreen)]() [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 ---
 
@@ -214,7 +214,7 @@ docker compose logs -f x-herald
 
 ## 许可证
 
-MIT
+x-herald 采用 [Apache License 2.0](LICENSE)。[代理扩展](packages/agent-extensions/LICENSE) 沿用 MIT 许可证。
 
 ## 致谢
 

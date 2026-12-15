@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
-import { get, post, put, del as deleteRequest, patch } from '@xartifact/x-herald-ui'
+import { get, post, put, del as deleteRequest, patch } from '../../../shared/lib/api-client'
 
 import type {
   ApiResponse,

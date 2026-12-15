@@ -56,7 +56,7 @@ export function toPiModel(entry: GatewayModelEntry): ProviderModelConfig {
     // `reasoning` is now the OpenRouter effort-options object, so it can no
     // longer be used as a boolean fallback — presence of the object (or any
     // effort in it) means the model reasons.
-    reasoning: caps.reasoning ?? (entry.reasoning ? true : false),
+    reasoning: caps.reasoning ?? Boolean(entry.reasoning),
     input,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow,

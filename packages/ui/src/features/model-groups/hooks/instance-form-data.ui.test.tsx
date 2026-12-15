@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { InstanceFormData } from '@xartifact/x-herald-shared'
@@ -62,7 +63,7 @@ describe('instance editing round trip', () => {
         <ModelInstanceForm
           open
           onOpenChange={close}
-          form={form as any}
+          form={form as unknown as ComponentProps<typeof ModelInstanceForm>['form']}
           editingId="i1"
           isPending={false}
           providers={[]}
@@ -74,17 +75,15 @@ describe('instance editing round trip', () => {
     const user = userEvent.setup()
     render(<Editor />)
     await user.click(screen.getByRole('tab', { name: '计费与能力' }))
-    expect(screen.getAllByRole('spinbutton', { name: '输入单价', exact: true })[0]).toHaveValue(2)
-    await user.clear(screen.getAllByRole('spinbutton', { name: '输入单价', exact: true })[0])
-    await user.type(screen.getAllByRole('spinbutton', { name: '输入单价', exact: true })[0], '3')
+    expect(screen.getAllByRole('spinbutton', { name: '输入单价' })[0]).toHaveValue(2)
+    await user.clear(screen.getAllByRole('spinbutton', { name: '输入单价' })[0])
+    await user.type(screen.getAllByRole('spinbutton', { name: '输入单价' })[0], '3')
     await waitFor(() =>
-      expect(screen.getAllByRole('spinbutton', { name: '输入单价', exact: true })[0]).toHaveValue(
-        3,
-      ),
+      expect(screen.getAllByRole('spinbutton', { name: '输入单价' })[0]).toHaveValue(3),
     )
     expect(screen.getByRole('tab', { name: '基本信息' })).toHaveAttribute('aria-selected', 'false')
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    await user.click(screen.getByRole('button', { name: '取消', exact: true }))
+    await user.click(screen.getByRole('button', { name: '取消' }))
     expect(confirm).toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: '保存更改' }))

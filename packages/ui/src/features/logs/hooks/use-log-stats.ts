@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { get } from '@xartifact/x-herald-ui'
+import { get } from '../../../shared/lib/api-client'
 
 import { logKeys } from './log-types'
 import type {

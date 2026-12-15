@@ -58,7 +58,8 @@ export interface UseConsoleLogsOptions {
  */
 export function useConsoleLogs(options: UseConsoleLogsOptions = {}) {
   const { enabled = true, minLevel = 'warn' } = options
-  const [entries, setEntries] = useState<ConsoleLogEntry[]>([])
+  const nextRowId = useRef(0)
+  const [entries, setEntries] = useState<(ConsoleLogEntry & { rowId: number })[]>([])
   const [connected, setConnected] = useState(false)
   const [paused, setPaused] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -67,7 +68,7 @@ export function useConsoleLogs(options: UseConsoleLogsOptions = {}) {
 
   const append = useCallback((entry: ConsoleLogEntry) => {
     if (pausedRef.current) return
-    const normalized = { ...entry, fields: entry.fields ?? {} }
+    const normalized = { ...entry, rowId: nextRowId.current++, fields: entry.fields ?? {} }
     setEntries((prev) => {
       const next = [...prev, normalized]
       return next.length > MAX_ENTRIES ? next.slice(next.length - MAX_ENTRIES) : next

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
-import { get, del, post } from '@xartifact/x-herald-ui'
+import { get, del, post } from '../../../shared/lib/api-client'
 
 import { logKeys } from './log-types'
 import type { CleanupResponse, LogsListResponse } from './log-types'

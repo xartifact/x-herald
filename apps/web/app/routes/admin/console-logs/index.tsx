@@ -15,8 +15,6 @@ import { Button } from '@xartifact/x-herald-ui'
 import { Card, CardContent } from '@xartifact/x-herald-ui'
 import { PageHeader } from '@xartifact/x-herald-ui'
 
-const LEVEL_ORDER: ConsoleLogLevel[] = ['fatal', 'error', 'warn', 'info', 'debug', 'trace']
-
 function formatTime(iso: string): string {
   const d = new Date(iso)
   return (
@@ -102,7 +100,7 @@ export function ConsoleLogsPage() {
                 className="h-8 w-32 rounded-md border border-input bg-background px-2 text-xs"
                 aria-label="日志级别"
               >
-                {LEVEL_ORDER.map((lvl) => (
+                {CONSOLE_LOG_LEVELS.map((lvl) => (
                   <option key={lvl} value={lvl}>
                     {CONSOLE_LOG_LEVEL_LABELS[lvl]} 及以上
                   </option>
@@ -154,7 +152,7 @@ export function ConsoleLogsPage() {
                 {paused ? '已暂停，暂不接收新日志' : '等待日志…（默认 warn 及以上）'}
               </div>
             ) : (
-              entries.map((entry, idx) => <LogLine key={`${entry.time}-${idx}`} entry={entry} />)
+              entries.map((entry) => <LogLine key={entry.rowId} entry={entry} />)
             )}
           </div>
         </CardContent>

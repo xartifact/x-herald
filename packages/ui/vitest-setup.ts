@@ -32,6 +32,13 @@ const window = new Window({ url: 'http://localhost' })
 
 const g = globalThis as Record<string, unknown>
 
+// Give each test environment browser storage without invoking Node's localStorage getter.
+Object.defineProperty(g, 'localStorage', {
+  value: window.localStorage,
+  configurable: true,
+  writable: true,
+})
+
 g.NodeFilter = window.NodeFilter
 
 if (!g.ResizeObserver) {

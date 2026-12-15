@@ -89,7 +89,7 @@ export function useProviderActions({
     form.reset(defaultValues)
     setShowApiKeyForm(false)
     setDialogOpen(true)
-  }, [form])
+  }, [form, setEditId, setShowApiKeyForm, setDialogOpen])
   const handleEdit = useCallback(
     (id: string) => {
       const provider = providers.find((item) => item.id === id)
@@ -99,7 +99,7 @@ export function useProviderActions({
       setShowApiKeyForm(false)
       setDialogOpen(true)
     },
-    [providers, form],
+    [providers, form, setEditId, setShowApiKeyForm, setDialogOpen],
   )
   const handleSubmit = useCallback(
     (data: ProviderFormData) => {
@@ -117,7 +117,7 @@ export function useProviderActions({
           onSuccess: () => setDialogOpen(false),
         })
     },
-    [editId, createMut, updateMut, providers],
+    [editId, createMut, updateMut, providers, setDialogOpen],
   )
   const handleDeleteProvider = useCallback(
     (id: string) => {

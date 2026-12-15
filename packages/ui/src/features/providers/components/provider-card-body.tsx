@@ -88,13 +88,10 @@ export function ProviderCardBody({
             </Button>
           </div>
         ) : instancesLoading ? (
-          <div
-            role="status"
-            className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
-          >
+          <output className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             加载实例中...
-          </div>
+          </output>
         ) : (
           <div className="resource-table overflow-x-auto">
             <ProviderInstanceTable

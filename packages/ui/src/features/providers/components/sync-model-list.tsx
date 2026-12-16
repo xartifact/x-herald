@@ -116,6 +116,11 @@ export function SyncModelList({ models, isLoading, onRefetch, selection }: SyncM
             <TableCell className="max-w-[320px]">
               <div className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
                 <code className="min-w-0 truncate text-sm">{model.id}</code>
+                {model.loadStatus && (
+                  <Badge variant="outline">
+                    {model.loadStatus === 'loaded' ? '已加载' : '未加载'}
+                  </Badge>
+                )}
                 {model.name !== model.id && (
                   <span className="ml-2 min-w-0 truncate text-xs text-muted-foreground">
                     {model.name}

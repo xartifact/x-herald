@@ -9,6 +9,7 @@
  *
  * 熔断、重试、failover、虚拟密钥、错误映射全部复用现有链路。
  */
+import type { TranscriptStats } from './transcription-response'
 import type { Context } from 'hono'
 
 import type { ModelGroup, ModelInstance, VirtualKey } from '@xartifact/x-herald-db'
@@ -100,35 +101,6 @@ function fileNameFromContentDisposition(header: string | null): string | undefin
     return decodeURIComponent(raw)
   } catch {
     return raw
-  }
-}
-
-/** 观测用的转写响应留存上限：超过就放弃提取 duration，不影响转发 */
-const MAX_OBSERVED_JSON_BYTES = 1024 * 1024
-
-/**
- * 从 `verbose_json` 转写响应里取音频时长。
- *
- * 只有上游给出 `duration`（OpenAI verbose_json 契约）时才返回；缺失或解析失败返回
- * undefined —— 需求 §5 要求日志记录时长，但时长是上游事实，不能靠猜。
- */
-function extractDurationSeconds(chunks: Uint8Array[]): number | undefined {
-  try {
-    const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0)
-    const merged = new Uint8Array(total)
-    let offset = 0
-    for (const chunk of chunks) {
-      merged.set(chunk, offset)
-      offset += chunk.byteLength
-    }
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(merged))
-    if (!parsed || typeof parsed !== 'object' || !('duration' in parsed)) return undefined
-    const duration = parsed.duration
-    return typeof duration === 'number' && Number.isFinite(duration) && duration >= 0
-      ? duration
-      : undefined
-  } catch {
-    return undefined
   }
 }
 
@@ -361,14 +333,22 @@ export class AudioCandidateExecutor {
       .clone()
       .text()
       .catch(() => '')
-    const message =
-      upstreamText.trim().slice(0, 2000) || `Upstream returned HTTP ${response.status}`
+    let message = `Upstream returned HTTP ${response.status}`
+    if (this.upload.kind === 'multipart') {
+      try {
+        const detail = JSON.parse(upstreamText)?.error?.message
+        if (typeof detail === 'string') message = detail.slice(0, 2000)
+      } catch {
+        /* Avoid echoing arbitrary multipart content. */
+      }
+    } else if (upstreamText.trim()) message = upstreamText.trim().slice(0, 2000)
 
     await this.markLogFailed({
       logId: this.logId ?? '',
       attemptId: this.attemptId ?? '',
       statusCode: response.status,
-      errorMessage: message,
+      errorMessage:
+        this.upload.kind === 'multipart' ? 'ASR upstream error ' + response.status : message,
       errorType: 'provider_error',
       retryCount: config.retryCount,
       responseTimeMs: Date.now() - req.startTime,
@@ -379,7 +359,7 @@ export class AudioCandidateExecutor {
         requestId: req.requestId,
         provider: candidate.provider.name,
         statusCode: response.status,
-        bodyPreview: message.slice(0, 200),
+        bodyPreview: this.upload.kind === 'multipart' ? undefined : message.slice(0, 200),
       },
       'Audio upstream returned an error response',
     )
@@ -390,7 +370,7 @@ export class AudioCandidateExecutor {
         error: {
           type: clientStatus === 502 ? 'provider_error' : 'invalid_request_error',
           message,
-          provider: candidate.provider.name,
+          ...(this.upload.kind === 'multipart' ? { code: String(response.status) } : {}),
         },
       },
       clientStatus as 400 | 404 | 429 | 502,
@@ -407,7 +387,7 @@ export class AudioCandidateExecutor {
    * 不缓冲整个 body：直接转发 `response.body` 流，首字节即刻到达客户端
    * （需求 §3.2 与验收 #6）。日志在流结束后异步收尾，记录实际字节数与总耗时。
    */
-  async passthroughResponse(response: Response): Promise<Response> {
+  async passthroughResponse(response: Response, stats?: TranscriptStats): Promise<Response> {
     const { c, abortManager } = this.config
     const before = response.headers
     const contentType = before.get('content-type') ?? 'application/octet-stream'
@@ -447,11 +427,6 @@ export class AudioCandidateExecutor {
     let firstChunkAt = 0
     const source = response.body
     let finished = false
-    // 转写响应是 JSON（可能含 segments）；边转发边留存一份用于提取 duration，
-    // 上限 1 MB——超过就只记字节数，绝不因为观测拖慢或阻塞下行。
-    const observeJson = contentType.toLowerCase().includes('json')
-    const jsonChunks: Uint8Array[] = []
-    let observedBytes = 0
     const stream = new ReadableStream<Uint8Array>({
       start: async (controller) => {
         const reader = source.getReader()
@@ -462,10 +437,6 @@ export class AudioCandidateExecutor {
             if (value) {
               bytes += value.byteLength
               if (!firstChunkAt) firstChunkAt = Date.now()
-              if (observeJson && observedBytes <= MAX_OBSERVED_JSON_BYTES) {
-                jsonChunks.push(value)
-                observedBytes += value.byteLength
-              }
               controller.enqueue(value)
             }
           }
@@ -492,10 +463,7 @@ export class AudioCandidateExecutor {
               preprocessEndTime,
               ttfb,
               firstByteMs: firstChunkAt ? firstChunkAt - startTime : undefined,
-              durationSeconds:
-                observeJson && observedBytes <= MAX_OBSERVED_JSON_BYTES
-                  ? extractDurationSeconds(jsonChunks)
-                  : undefined,
+              ...stats,
             })
           } else {
             await this.finalizeFailure(bytes, contentType, abortManager.isClientDisconnected)

@@ -3,6 +3,13 @@ import { describe, expect, it } from 'bun:test'
 import { normalizeProviderModel } from './service-helpers'
 
 describe('normalizeProviderModel', () => {
+  it('reports only known router load states', () => {
+    for (const value of ['loaded', 'unloaded', 'unknown']) {
+      expect(normalizeProviderModel({ id: 'test', status: { value } }, false).loadStatus).toBe(
+        value === 'unknown' ? undefined : value,
+      )
+    }
+  })
   it('handles minimal OpenAI-style response (only id)', () => {
     const result = normalizeProviderModel({ id: 'gpt-4o' }, false)
     expect(result.id).toBe('gpt-4o')

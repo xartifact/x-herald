@@ -4,8 +4,7 @@
  * 透明代理原则下的做法：
  *  - 上行 multipart 只改写 `model` 字段（目标实例实际模型名），其余字节原样转发；
  *  - 路由、虚拟密钥、熔断、重试、failover、错误映射复用现有链路（见 `candidates.ts`）；
- *  - 下行按上游 `content-type` 直接透传（JSON / text / verbose_json），不重新序列化，
- *    因而上游新增字段（segments、words…）无需网关跟进。
+ *  - 下行只保留请求格式对应的转写字段，隔离上游事件与 token 用量。
  *
  * 与 embedding 的差别只在载荷形态：这里必须拿到完整字节才能改写 multipart，
  * 因此 25 MB 上限在读取前用 content-length 预判，超限直接 413。
@@ -20,6 +19,7 @@ import { identifyClient, resolveClientIp } from '../../services/client-identifie
 import { handleGatewayError } from '../../services/error-handler'
 import { ModelNotFoundError } from '../../services/model-group-router'
 
+import { transcriptionResponse } from './transcription-response'
 import { runAudioCandidates } from './candidates'
 import { openAIError } from './errors'
 import {
@@ -112,10 +112,12 @@ export async function handleAudioTranscription(c: Context): Promise<Response> {
       )
     }
 
-    const requestGroupId = crypto.randomUUID()
+    const streaming = inspected.fields.stream === 'true'
+    const format = inspected.fields.response_format
+    const requestGroupId = c.get('heraldRequestId') ?? crypto.randomUUID()
     const candidates = await accessModelRouter.routeCandidates({
       requestedModel: model,
-      streaming: false,
+      streaming,
       hasTools: false,
       hasVision: false,
       virtualKeyId: virtualKey.id,
@@ -155,7 +157,17 @@ export async function handleAudioTranscription(c: Context): Promise<Response> {
           bytes: rewritten.body.byteLength,
         }
       },
-      onSuccess: (executor, response) => executor.passthroughResponse(response),
+      onSuccess: async (executor, response) => {
+        if (format && !['json', 'verbose_json', 'text'].includes(format))
+          return executor.passthroughResponse(response)
+        const stats = { streaming }
+        try {
+          const converted = await transcriptionResponse(response, format, streaming, stats)
+          return executor.passthroughResponse(converted, stats)
+        } catch {
+          return executor.providerError(new Response(null, { status: 502 }), null)
+        }
+      },
     })
   } catch (error) {
     logger.error({ error, requestId }, 'Audio transcription gateway error')

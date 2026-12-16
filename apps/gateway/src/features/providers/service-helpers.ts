@@ -168,6 +168,8 @@ export function normalizeProviderModel(
   const reasoning = normalizeReasoningOptionsRaw(raw)
 
   const info: ProviderModelInfo = { id, name, synced }
+  const status = getPath(raw, 'status.value')
+  if (status === 'loaded' || status === 'unloaded') info.loadStatus = status
   if (description) info.description = description
   if (contextWindow != null) info.contextWindow = contextWindow
   if (maxOutputTokens != null) info.maxOutputTokens = maxOutputTokens

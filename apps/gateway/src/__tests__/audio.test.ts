@@ -101,6 +101,39 @@ describe('audio / transcriptions', () => {
     expect(upstreamRequest.body).toContain('RIFF')
   })
 
+  it('normalizes llama.cpp final events without leaking token usage', async () => {
+    env.upstream.setResponse(200, {
+      type: 'transcript.text.done',
+      text: '你好',
+      language: 'zh',
+      duration: 2,
+      usage: { input_tokens: 63 },
+    })
+    for (const format of ['json', 'verbose_json', 'text']) {
+      const form = transcriptionForm(env.accessModelName)
+      form.set('response_format', format)
+      const res = await env.proxyTranscription(form)
+      if (format === 'text') expect(await res.text()).toBe('你好')
+      else
+        expect(await res.json()).toEqual(
+          format === 'json' ? { text: '你好' } : { text: '你好', language: 'zh', duration: 2 },
+        )
+    }
+  })
+  it('streams split transcript events without token accounting', async () => {
+    env.upstream.setStreamResponse([
+      'data: {"type":"transcript.text.del',
+      'ta","delta":"好"}\n\n',
+      'data: {"type":"transcript.text.done","text":"好","usage":{"input_tokens":2}}\n\n',
+    ])
+    const form = transcriptionForm(env.accessModelName)
+    form.set('stream', 'true')
+    const res = await env.proxyTranscription(form)
+    expect(res.headers.get('content-type')).toContain('text/event-stream')
+    expect(await res.text()).toBe(
+      'data: {"type":"transcript.text.delta","delta":"好"}\n\ndata: {"type":"transcript.text.done","text":"好"}\n\n',
+    )
+  })
   it('records audio duration and byte counts without storing the transcript', async () => {
     env.upstream.setResponse(200, {
       text: '别记录我',
@@ -128,6 +161,12 @@ describe('audio / transcriptions', () => {
     })
     const audio = (log?.metadata as { audio?: Record<string, unknown> } | null)?.audio
     expect(audio?.durationSeconds).toBe(3.42)
+    expect(audio?.textChars).toBe(4)
+    expect(log?.totalTokens).toBe(0)
+    expect(
+      (log?.metadata as { performance?: { usageEstimated?: boolean } } | undefined)?.performance
+        ?.usageEstimated,
+    ).toBeFalse()
     expect(audio?.inputBytes).toBeGreaterThan(0)
     expect(JSON.stringify(log)).not.toContain('别记录我')
   })

@@ -114,6 +114,7 @@ export interface InstanceCostTier {
  * 归一化为 camelCase 并填充到对应属性。供应商未提供的字段留空（undefined）。
  */
 export interface ProviderModelInfo {
+  loadStatus?: 'loaded' | 'unloaded'
   /** 模型 ID（供应商原始标识，如 `gpt-4o`、`claude-sonnet-4-5-20250929`） */
   id: string
   /** 展示名称 */

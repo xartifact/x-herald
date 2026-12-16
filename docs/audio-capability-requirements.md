@@ -225,3 +225,15 @@ HTTP 契约的 ASR 上游（whisper-server / sherpa）没有中间结果，只�
 
 **验证**：`apps/gateway/src/__tests__/audio.test.ts`（端到端 HTTP 链路、错误语义、日志脱敏、时长采集）、
 `apps/gateway/src/__tests__/audio-socket.test.ts`（真实 `Bun.serve` + WebSocket 升级与帧分派）。
+
+## 运行核验与转录响应
+
+[部署记录 #7](https://github.com/xartifact/x-herald/issues/7) 中的 TTS 组优先使用 5090，x99 备用。ASR 组顺序相反。按后续更正，x99 的 router 仅绑定 Tailscale 地址。检查可达性时从网关所在网络发起，客户端统一使用网关入口。路由器加载模型可能需要数秒，核验时应留出冷启动时间。供应商同步列表会显示上游明确报告的 loaded 或 unloaded，状态取自最近一次拉取。
+
+```bash
+curl -fsS "$X_HERALD_URL/api/v1/audio/transcriptions" \
+  -H "Authorization: Bearer $X_HERALD_API_KEY" \
+  -F "file=@$SAMPLE_WAV" -F model=lfm3-omni-2b-q8 -F response_format=verbose_json
+```
+
+默认 JSON 只含 text。text 格式返回纯文本。verbose_json 仅在上游提供时附带语言、秒数和分段。stream=true 时读取 transcript.text.delta 和 transcript.text.done 事件。日志仅记录音频元数据和字符数，不保存录音或转写全文。时长取上游 duration，不换算或估算文本 token，不据此生成 token 费用。

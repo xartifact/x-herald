@@ -191,7 +191,8 @@ function buildLogData(params: LogRequestParams): LogData {
   // 非推理请求（模型列表、探测等无 token 语义的端点）providerName 为空：
   // 不是「上游漏发 usage」，跳过告警与估算，避免无意义的 WARN 刷屏。
   if (!inputTokens && !outputTokens) {
-    if (!params.providerName) {
+    // Audio usage is measured in duration/characters, never estimated from metadata.
+    if (params.audio || !params.providerName) {
       metadata.performance = { ...metadata.performance, usageEstimated: false }
       return { metadata, inputTokens, outputTokens, toolCallsCount }
     }

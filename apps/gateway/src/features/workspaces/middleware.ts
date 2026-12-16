@@ -34,5 +34,6 @@ export async function workspaceScopeMiddleware(c: Context, next: Next) {
   }
 
   c.set('workspaceId', workspace.id)
+  c.header('X-Workspace-Id', workspace.id)
   await next()
 }

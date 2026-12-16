@@ -28,8 +28,23 @@ const logger = rootLogger.child({ module: 'model-groups' })
 const modelGroupRoutes = new Hono()
 
 modelGroupRoutes.get('/', async (c) => {
-  const data = await listGroups(undefined, getWorkspaceId(c))
-  return c.json({ success: true, data })
+  const workspaceId = getWorkspaceId(c)
+  const groups = await listGroups(undefined, workspaceId)
+  if (c.req.query('pageSize') === undefined && c.req.query('page') === undefined)
+    return c.json({ success: true, workspaceId, data: groups })
+  const page = Math.max(1, parseInt(c.req.query('page') ?? '1') || 1)
+  const pageSize = Math.min(200, Math.max(1, parseInt(c.req.query('pageSize') ?? '50') || 50))
+  return c.json({
+    success: true,
+    workspaceId,
+    data: groups.slice((page - 1) * pageSize, page * pageSize),
+    pagination: {
+      page,
+      pageSize,
+      total: groups.length,
+      totalPages: Math.ceil(groups.length / pageSize),
+    },
+  })
 })
 
 modelGroupRoutes.get('/instances', async (c) => {

@@ -6,6 +6,13 @@ export const workspacesRoutes = new Hono()
 
 workspacesRoutes.get('/', async (c) => c.json({ success: true, data: await listWorkspaces() }))
 
+workspacesRoutes.get('/:id', async (c) => {
+  const data = (await listWorkspaces()).find((w) => w.id === c.req.param('id'))
+  return data
+    ? c.json({ success: true, data })
+    : c.json({ success: false, error: 'Workspace not found' }, 404)
+})
+
 workspacesRoutes.post('/', async (c) => {
   const body = await c.req.json<{ name?: string }>()
   if (!body.name?.trim()) {

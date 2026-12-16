@@ -62,7 +62,7 @@ export function buildRequest(
   for (const option of spec.options ?? []) {
     const raw = opts[camel(option.name)]
     if (raw === undefined) continue
-    if (option.in === 'query') url.searchParams.set(option.name, String(raw))
+    if (option.in === 'query') url.searchParams.set(camel(option.name), String(raw))
     else if (option.name === 'file') rawBody = readBodyFile(String(raw))
     else body[camel(option.name)] = parseLoose(raw)
   }
@@ -130,6 +130,7 @@ export async function executeSpec(
   if (opts.dryRun === true || deps.dryRun()) {
     deps.print({
       method: built.method,
+      workspaceId: process.env.X_HERALD_WORKSPACE_ID,
       url: built.url,
       body: built.body ? JSON.parse(built.body) : undefined,
     })

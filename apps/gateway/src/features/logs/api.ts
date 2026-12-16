@@ -101,6 +101,7 @@ logsRoutes.get('/', async (c) => {
     })
     return c.json({
       success: true,
+      workspaceId: getWorkspaceId(c),
       data: result.logs,
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,

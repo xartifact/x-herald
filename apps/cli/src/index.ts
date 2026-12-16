@@ -42,6 +42,14 @@ program
   .option('-t, --token <token>', '管理员 JWT（默认 $X_HERALD_TOKEN 或配置文件）')
   .option('-k, --api-key <key>', '虚拟密钥，仅用于 /api/v1（默认 $X_HERALD_API_KEY）')
   .option('-f, --format <format>', 'json | table | raw（默认 json）')
+  .option('--workspace <id>', '工作区 ID（默认 $X_HERALD_WORKSPACE_ID）')
+  .hook('preAction', () => {
+    const id = program.opts().workspace
+    if (id !== undefined) {
+      if (!id.trim()) throw new Error('工作区 ID 不能为空')
+      process.env.X_HERALD_WORKSPACE_ID = id.trim()
+    }
+  })
   .option('--dry-run', '只打印将发出的请求，不执行')
   .option('--no-update-check', '跳过 GitHub Release 版本检查（也可用 X_HERALD_NO_UPDATE_CHECK=1）')
 
@@ -130,32 +138,51 @@ program
   .command('api <method> <path>')
   .description('直接调用任意端点，如 `api GET /api/providers`（覆盖未来新增端点）')
   .option('-b, --body <json>', 'JSON 请求体')
+  .option('-H, --header <name:value>', '自定义请求头，可重复', collect, [])
   .option('--query <k=v>', '查询参数，可重复', collect, [])
-  .action(async (method: string, path: string, opts: { body?: string; query: string[] }) => {
-    const creds = credentials()
-    const url = new URL(path.startsWith('/') ? path : `/${path}`, creds.baseUrl)
-    for (const pair of opts.query) {
-      const [key, ...rest] = pair.split('=')
-      url.searchParams.set(key, rest.join('='))
-    }
-    const upper = method.toUpperCase()
-    const payload =
-      upper === 'GET' || upper === 'DELETE'
-        ? undefined
-        : JSON.stringify(safeJson(opts.body ?? '{}'))
-    if (program.opts().dryRun) {
-      printResult(
-        { method: upper, url: url.toString(), body: payload ? JSON.parse(payload) : undefined },
-        { format: 'json' },
-      )
-      return
-    }
-    const result = await new GatewayClient({
-      baseUrl: creds.baseUrl,
-      token: creds.token,
-    }).requestRaw(url.toString(), { method: upper, body: payload })
-    printResult(unwrap(result.json), { format: format() })
-  })
+  .action(
+    async (
+      method: string,
+      path: string,
+      opts: { body?: string; query: string[]; header: string[] },
+    ) => {
+      const headers = new Headers()
+      for (const pair of opts.header) {
+        const sep = pair.indexOf(':')
+        if (sep < 1) throw new Error('请求头应为 name:value')
+        headers.set(pair.slice(0, sep).trim(), pair.slice(sep + 1).trim())
+      }
+      const creds = credentials()
+      const url = new URL(path.startsWith('/') ? path : `/${path}`, creds.baseUrl)
+      if (url.origin !== new URL(creds.baseUrl).origin) throw new Error('仅支持网关相对路径')
+      for (const pair of opts.query) {
+        const [key, ...rest] = pair.split('=')
+        url.searchParams.set(key, rest.join('='))
+      }
+      const upper = method.toUpperCase()
+      const payload =
+        upper === 'GET' || upper === 'DELETE'
+          ? undefined
+          : JSON.stringify(safeJson(opts.body ?? '{}'))
+      if (program.opts().dryRun) {
+        printResult(
+          {
+            method: upper,
+            workspaceId: headers.get('x-workspace-id') ?? process.env.X_HERALD_WORKSPACE_ID,
+            url: url.toString(),
+            body: payload ? JSON.parse(payload) : undefined,
+          },
+          { format: 'json' },
+        )
+        return
+      }
+      const result = await new GatewayClient({
+        baseUrl: creds.baseUrl,
+        token: creds.token,
+      }).requestRaw(url.toString(), { method: upper, headers, body: payload })
+      printResult(unwrap(result.json), { format: format() })
+    },
+  )
 
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value]

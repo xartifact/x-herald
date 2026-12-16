@@ -25,6 +25,7 @@ keysRoutes.get('/', async (c) => {
     return c.json({
       success: true,
       data,
+      workspaceId,
       pagination: { page, pageSize, total, totalPages },
     })
   } catch (error) {

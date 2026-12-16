@@ -176,7 +176,20 @@
       "path": "/api/model-groups",
       "description": "列出模型组",
       "args": [],
-      "options": []
+      "options": [
+        {
+          "flag": "--page",
+          "in": "query",
+          "takesValue": true,
+          "desc": null
+        },
+        {
+          "flag": "--page-size",
+          "in": "query",
+          "takesValue": true,
+          "desc": null
+        }
+      ]
     },
     {
       "command": "x-herald groups instances",
@@ -1758,6 +1771,14 @@
           "desc": "操作者标识"
         }
       ]
+    },
+    {
+      "command": "x-herald workspaces get <id>",
+      "method": "GET",
+      "path": "/api/workspaces/:id",
+      "description": "查看工作区",
+      "args": ["id"],
+      "options": []
     },
     {
       "command": "x-herald workspaces list",

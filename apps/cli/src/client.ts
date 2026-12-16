@@ -63,6 +63,7 @@ export interface ModelInstanceUpdate {
 }
 
 export interface RawRequestOptions {
+  headers?: Headers
   method: string
   body?: string
   accept?: string
@@ -116,6 +117,13 @@ export class GatewayClient {
     if (options.body !== undefined) headers['Content-Type'] = 'application/json'
     const bearer = this.token || this.apiKey
     if (bearer) headers.Authorization = `Bearer ${bearer}`
+    const workspace = process.env.X_HERALD_WORKSPACE_ID
+    if (workspace) headers['x-workspace-id'] = workspace
+    options.headers?.forEach((value, key) => {
+      const previous = Object.keys(headers).find((name) => name.toLowerCase() === key)
+      if (previous) delete headers[previous]
+      headers[key] = value
+    })
     const res = await fetch(url, { method: options.method, headers, body: options.body })
     const text = await res.text()
     if (!res.ok) {

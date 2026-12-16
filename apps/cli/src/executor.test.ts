@@ -68,8 +68,8 @@ describe('buildRequest', () => {
     )
     const url = new URL(built.url)
     expect(url.pathname).toBe('/api/logs')
-    expect(url.searchParams.get('page-size')).toBe('10')
-    expect(url.searchParams.get('model-name')).toBe('gpt-4')
+    expect(url.searchParams.get('pageSize')).toBe('10')
+    expect(url.searchParams.get('modelName')).toBe('gpt-4')
     expect(url.searchParams.get('status')).toBe('success')
   })
 

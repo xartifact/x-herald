@@ -116,7 +116,14 @@ export const SPEC_COMMANDS: SpecCommand[] = [
   },
 
   // ── model groups ─────────────────────────────────────────────────────────
-  { group: 'groups', name: 'list', method: 'GET', path: '/', description: '列出模型组' },
+  {
+    group: 'groups',
+    name: 'list',
+    method: 'GET',
+    path: '/',
+    description: '列出模型组',
+    options: [query('page'), query('page-size')],
+  },
   {
     group: 'groups',
     name: 'instances',
@@ -882,6 +889,14 @@ export const SPEC_COMMANDS: SpecCommand[] = [
     options: [body('content', '提示词正文'), body('updated-by', '操作者标识')],
   },
 
+  {
+    group: 'workspaces',
+    name: 'get',
+    args: ['id'],
+    method: 'GET',
+    path: '/:id',
+    description: '查看工作区',
+  },
   // ── workspaces ───────────────────────────────────────────────────────────
   { group: 'workspaces', name: 'list', method: 'GET', path: '/', description: '列出工作区' },
   {

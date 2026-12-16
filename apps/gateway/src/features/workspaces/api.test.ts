@@ -29,6 +29,33 @@ describe('workspaces API', () => {
     ).toBe(true)
   })
 
+  it('identifies the effective workspace and respects explicit pagination', async () => {
+    const detail = await authenticatedRequest(
+      ctx.app,
+      'GET',
+      '/api/workspaces/' + DEFAULT_WORKSPACE_ID,
+      ctx.token,
+    )
+    expect(await detail.json()).toMatchObject({ data: { id: DEFAULT_WORKSPACE_ID } })
+    const missing = await authenticatedRequest(
+      ctx.app,
+      'GET',
+      '/api/workspaces/' + crypto.randomUUID(),
+      ctx.token,
+    )
+    expect(missing.status).toBe(404)
+    const groups = await authenticatedRequest(
+      ctx.app,
+      'GET',
+      '/api/model-groups?pageSize=1',
+      ctx.token,
+    )
+    expect(groups.headers.get('x-workspace-id')).toBe(DEFAULT_WORKSPACE_ID)
+    expect(await groups.json()).toMatchObject({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      pagination: { pageSize: 1 },
+    })
+  })
   it('creates, renames, and deletes an empty workspace', async () => {
     const createdResponse = await authenticatedRequest(
       ctx.app,

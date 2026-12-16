@@ -92,3 +92,57 @@ describe('GatewayClient', () => {
     }
   })
 })
+
+it('passes workspace from env, flag and repeatable explicit headers in precedence order', async () => {
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(req) {
+      return Response.json({
+        id: req.headers.get('x-workspace-id'),
+        extra: req.headers.get('x-extra'),
+        size: new URL(req.url).searchParams.get('pageSize'),
+      })
+    },
+  })
+  try {
+    const run = async (...args: string[]) => {
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          import.meta.dir + '/index.ts',
+          '--no-update-check',
+          '--url',
+          server.url.href,
+          '--token',
+          'test',
+          ...args,
+        ],
+        { env: { ...process.env, X_HERALD_WORKSPACE_ID: 'env' }, stdout: 'pipe', stderr: 'pipe' },
+      )
+      const text = await new Response(child.stdout).text()
+      if (await child.exited) throw new Error(await new Response(child.stderr).text())
+      return JSON.parse(text)
+    }
+    expect((await run('api', 'GET', '/api/keys')).id).toBe('env')
+    expect(await run('--workspace', 'flag', 'groups', 'list', '--page-size', '8')).toMatchObject({
+      id: 'flag',
+      size: '8',
+    })
+    expect(
+      await run(
+        '--workspace',
+        'flag',
+        'api',
+        'GET',
+        '/api/keys',
+        '-H',
+        'X-Workspace-Id: explicit',
+        '-H',
+        'x-extra: a:b',
+      ),
+    ).toMatchObject({ id: 'explicit', extra: 'a:b' })
+  } finally {
+    server.stop(true)
+  }
+})

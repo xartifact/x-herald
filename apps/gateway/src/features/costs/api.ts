@@ -17,7 +17,7 @@ costRoutes.get('/summary', async (c) => {
       modelName,
       workspaceId: getWorkspaceId(c),
     })
-    return c.json({ success: true, data: summary })
+    return c.json({ success: true, workspaceId: getWorkspaceId(c), data: summary })
   } catch {
     return c.json({ error: 'Failed to get cost summary', code: 'COST_SUMMARY_ERROR' }, 500)
   }
@@ -33,7 +33,7 @@ costRoutes.get('/by-key', async (c) => {
       endDate: endDate ? new Date(endDate) : undefined,
       workspaceId: getWorkspaceId(c),
     })
-    return c.json({ success: true, data })
+    return c.json({ success: true, workspaceId: getWorkspaceId(c), data })
   } catch {
     return c.json({ error: 'Failed to get cost by key', code: 'COST_BY_KEY_ERROR' }, 500)
   }
@@ -49,7 +49,7 @@ costRoutes.get('/by-provider', async (c) => {
       endDate: endDate ? new Date(endDate) : undefined,
       workspaceId: getWorkspaceId(c),
     })
-    return c.json({ success: true, data })
+    return c.json({ success: true, workspaceId: getWorkspaceId(c), data })
   } catch {
     return c.json({ error: 'Failed to get cost by provider', code: 'COST_BY_PROVIDER_ERROR' }, 500)
   }
@@ -65,7 +65,7 @@ costRoutes.get('/by-model', async (c) => {
       endDate: endDate ? new Date(endDate) : undefined,
       workspaceId: getWorkspaceId(c),
     })
-    return c.json({ success: true, data })
+    return c.json({ success: true, workspaceId: getWorkspaceId(c), data })
   } catch {
     return c.json({ error: 'Failed to get cost by model', code: 'COST_BY_MODEL_ERROR' }, 500)
   }

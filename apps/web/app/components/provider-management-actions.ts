@@ -122,7 +122,12 @@ export function useProviderActions({
   const handleDeleteProvider = useCallback(
     (id: string) => {
       const provider = providers.find((item) => item.id === id)
-      if (!provider || !confirm(`确定要删除供应商 "${provider.name}" 吗？\n\n此操作不可撤销。`))
+      if (
+        !provider ||
+        !confirm(
+          `确定要删除供应商 "${provider.name}" 吗？\n\n该供应商的所有模型实例将一并删除，并从所有模型组中移除。此操作不可撤销。`,
+        )
+      )
         return
       deleteMut.mutate(id)
     },

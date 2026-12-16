@@ -428,6 +428,13 @@
       "when": 1791586400000,
       "tag": "0060_provider_capabilities",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1791672800000,
+      "tag": "0061_cleanup_deleted_provider_instances",
+      "breakpoints": true
     }
   ]
 }

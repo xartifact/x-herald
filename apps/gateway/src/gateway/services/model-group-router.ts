@@ -168,7 +168,13 @@ export class ModelGroupRouter {
       .from(modelGroupMemberships)
       .innerJoin(modelInstances, eq(modelGroupMemberships.instanceId, modelInstances.id))
       .innerJoin(providers, eq(modelInstances.providerId, providers.id))
-      .where(eq(modelGroupMemberships.groupId, groupId))
+      .where(
+        and(
+          eq(modelGroupMemberships.groupId, groupId),
+          isNull(modelInstances.deletedAt),
+          isNull(providers.deletedAt),
+        ),
+      )
       .orderBy(asc(modelGroupMemberships.priority), asc(modelInstances.createdAt))
 
     return { group: group[0], instances }

@@ -5,10 +5,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
-import { get, post, put, del, patch } from '@xartifact/x-herald-ui'
+import { get, post, put, del, patch } from '../../../shared/lib/api-client'
+import { modelGroupKeys } from '../../model-groups/hooks/use-model-groups'
 
 import type {
   InstanceCost,
+  ModelInstance,
   Provider,
   ProviderModelInfo,
   ProtocolsConfig,
@@ -145,7 +147,7 @@ export function useSyncProviderModels() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: providerKeys.lists() })
       // 同时刷新 model-groups 的 instances
-      queryClient.invalidateQueries({ queryKey: ['model-groups', 'instances'] })
+      queryClient.invalidateQueries({ queryKey: modelGroupKeys.instances() })
       const result = data as unknown as { created: number; skipped: number }
       toast.success(`同步完成：新增 ${result.created} 个，跳过 ${result.skipped} 个`)
     },
@@ -164,8 +166,16 @@ export function useDeleteProvider() {
 
   return useMutation({
     mutationFn: (id: string) => del<void>(`/api/providers/${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: providerKeys.lists() })
+    onSuccess: async (_, id) => {
+      const key = modelGroupKeys.instances()
+      await queryClient.cancelQueries({ queryKey: key })
+      queryClient.setQueryData<ModelInstance[]>(key, (rows) =>
+        rows?.filter((row) => row.providerId !== id),
+      )
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: providerKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: modelGroupKeys.all }),
+      ])
       toast.success('供应商删除成功')
     },
     onError: (error: unknown) => {

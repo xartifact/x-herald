@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from '@xartifact/x-herald-db'
 
-import type { Database } from '../../db/client'
+import type { Database, DbClient, Transaction } from '../../db/client'
 import { getDatabase } from '../../db/client'
 import rootLogger from '../../lib/logger'
 import { providers } from '@xartifact/x-herald-db'
@@ -28,7 +28,7 @@ const logger = rootLogger.child({ module: 'model-groups-service' })
 
 export async function fetchGroupIdsByInstanceIds(
   instanceIds: string[],
-  db?: Database,
+  db?: DbClient,
   workspaceId = DEFAULT_WORKSPACE_ID,
 ): Promise<
   Map<
@@ -91,7 +91,7 @@ export function attachGroupIds<T extends { id: string }>(
 export async function setInstanceGroups(
   instanceId: string,
   groupIds: string[],
-  db?: Database,
+  db?: DbClient,
   workspaceId = DEFAULT_WORKSPACE_ID,
 ): Promise<void> {
   const database = db ?? getDatabase()
@@ -140,8 +140,8 @@ export async function listInstances(db?: Database, workspaceId = DEFAULT_WORKSPA
       providerName: providers.name,
     })
     .from(modelInstances)
-    .leftJoin(providers, eq(modelInstances.providerId, providers.id))
-    .where(isNull(modelInstances.deletedAt))
+    .innerJoin(providers, eq(modelInstances.providerId, providers.id))
+    .where(and(isNull(modelInstances.deletedAt), isNull(providers.deletedAt)))
     .orderBy(asc(modelInstances.createdAt))
   const instances = rows.map((r) => ({
     ...r.instance,
@@ -176,6 +176,16 @@ interface CreateInstanceData {
   groupId?: string
 }
 
+// 事务持有共享锁，防止校验通过后供应商被并发删除。
+async function lockProvider(tx: Transaction, providerId: string) {
+  const [provider] = await tx
+    .select({ id: providers.id })
+    .from(providers)
+    .where(and(eq(providers.id, providerId), isNull(providers.deletedAt)))
+    .for('share')
+  return provider
+}
+
 export async function createInstance(
   data: CreateInstanceData,
   db?: Database,
@@ -197,42 +207,39 @@ export async function createInstance(
       return { error: 'One or more model groups not found' as const }
   }
 
-  const provider = await database
-    .select()
-    .from(providers)
-    .where(eq(providers.id, data.providerId))
-    .limit(1)
-  if (provider.length === 0) return { error: 'Provider not found' as const }
+  return database.transaction(async (tx) => {
+    if (!(await lockProvider(tx, data.providerId))) return { error: 'Provider not found' as const }
 
-  const insertValues: NewModelInstance = {
-    providerId: data.providerId,
-    name: data.name,
-    actualModelName: data.actualModelName,
-    description: data.description,
-    weight: data.weight ?? 100,
-    costPer1kTokens: data.costPer1kTokens,
-    config: data.config,
-  }
-  const [instance] = await database.insert(modelInstances).values(insertValues).returning()
-
-  if (groupIds.length > 0) {
-    const groupPriorities: Record<string, number> = {}
-    await database.insert(modelGroupMemberships).values(
-      groupIds.map((gid, idx) => {
-        groupPriorities[gid] = idx
-        return { groupId: gid, instanceId: instance.id, priority: idx }
-      }),
-    )
-    logger.info(
-      { instanceId: instance.id, groupIds, providerId: data.providerId },
-      'Model instance created',
-    )
-    return {
-      data: { ...instance, groupIds, groupId: groupIds[0] ?? null, groupPriorities },
+    const insertValues: NewModelInstance = {
+      providerId: data.providerId,
+      name: data.name,
+      actualModelName: data.actualModelName,
+      description: data.description,
+      weight: data.weight ?? 100,
+      costPer1kTokens: data.costPer1kTokens,
+      config: data.config,
     }
-  }
+    const [instance] = await tx.insert(modelInstances).values(insertValues).returning()
 
-  return { data: { ...instance, groupIds: [], groupId: null, groupPriorities: {} } }
+    if (groupIds.length > 0) {
+      const groupPriorities: Record<string, number> = {}
+      await tx.insert(modelGroupMemberships).values(
+        groupIds.map((gid, idx) => {
+          groupPriorities[gid] = idx
+          return { groupId: gid, instanceId: instance.id, priority: idx }
+        }),
+      )
+      logger.info(
+        { instanceId: instance.id, groupIds, providerId: data.providerId },
+        'Model instance created',
+      )
+      return {
+        data: { ...instance, groupIds, groupId: groupIds[0] ?? null, groupPriorities },
+      }
+    }
+
+    return { data: { ...instance, groupIds: [], groupId: null, groupPriorities: {} } }
+  })
 }
 
 interface UpdateInstanceData {
@@ -254,42 +261,51 @@ export async function updateInstance(
   workspaceId = DEFAULT_WORKSPACE_ID,
 ) {
   const database = db ?? getDatabase()
-  const updateFields = {
-    ...(data.providerId !== undefined && { providerId: data.providerId }),
-    ...(data.name !== undefined && { name: data.name }),
-    ...(data.actualModelName !== undefined && { actualModelName: data.actualModelName }),
-    ...(data.description !== undefined && { description: data.description }),
-    ...(data.weight !== undefined && { weight: data.weight }),
-    ...(data.costPer1kTokens !== undefined && { costPer1kTokens: data.costPer1kTokens }),
-    ...(data.config !== undefined && { config: data.config }),
-  }
+  return database.transaction(async (tx) => {
+    if (data.providerId !== undefined && !(await lockProvider(tx, data.providerId))) return null
+    const updateFields = {
+      ...(data.providerId !== undefined && { providerId: data.providerId }),
+      ...(data.name !== undefined && { name: data.name }),
+      ...(data.actualModelName !== undefined && { actualModelName: data.actualModelName }),
+      ...(data.description !== undefined && { description: data.description }),
+      ...(data.weight !== undefined && { weight: data.weight }),
+      ...(data.costPer1kTokens !== undefined && { costPer1kTokens: data.costPer1kTokens }),
+      ...(data.config !== undefined && { config: data.config }),
+    }
 
-  const updated =
-    Object.keys(updateFields).length > 0
-      ? (
-          await database
-            .update(modelInstances)
-            .set(updateFields)
-            .where(eq(modelInstances.id, id))
-            .returning()
-        )[0]
-      : (await database.select().from(modelInstances).where(eq(modelInstances.id, id)).limit(1))[0]
+    const updated =
+      Object.keys(updateFields).length > 0
+        ? (
+            await tx
+              .update(modelInstances)
+              .set(updateFields)
+              .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
+              .returning()
+          )[0]
+        : (
+            await tx
+              .select()
+              .from(modelInstances)
+              .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
+              .limit(1)
+          )[0]
 
-  if (!updated) return null
+    if (!updated) return null
 
-  if (data.groupIds !== undefined || data.groupId !== undefined) {
-    const groupIds: string[] = Array.isArray(data.groupIds)
-      ? data.groupIds
-      : data.groupId !== undefined
-        ? data.groupId
-          ? [data.groupId]
+    if (data.groupIds !== undefined || data.groupId !== undefined) {
+      const groupIds: string[] = Array.isArray(data.groupIds)
+        ? data.groupIds
+        : data.groupId !== undefined
+          ? data.groupId
+            ? [data.groupId]
+            : []
           : []
-        : []
-    await setInstanceGroups(id, groupIds, db, workspaceId)
-  }
+      await setInstanceGroups(id, groupIds, tx, workspaceId)
+    }
 
-  const groupIdsMap = await fetchGroupIdsByInstanceIds([id], db, workspaceId)
-  return attachGroupIds([updated], groupIdsMap)[0]
+    const groupIdsMap = await fetchGroupIdsByInstanceIds([id], tx, workspaceId)
+    return attachGroupIds([updated], groupIdsMap)[0]
+  })
 }
 
 export async function deleteInstance(id: string, db?: Database) {
@@ -297,13 +313,13 @@ export async function deleteInstance(id: string, db?: Database) {
   const existing = await database
     .select()
     .from(modelInstances)
-    .where(eq(modelInstances.id, id))
+    .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
     .limit(1)
   if (!existing[0] || existing[0].deletedAt) return null
   const [deleted] = await database
     .update(modelInstances)
     .set({ deletedAt: new Date(), updatedAt: new Date() })
-    .where(eq(modelInstances.id, id))
+    .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
     .returning()
   return deleted ?? null
 }
@@ -318,7 +334,7 @@ export async function setInstanceGroupsById(
   const instance = await database
     .select()
     .from(modelInstances)
-    .where(eq(modelInstances.id, id))
+    .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
     .limit(1)
   if (instance.length === 0) return null
 
@@ -350,7 +366,7 @@ export async function assignInstance(
   const instance = await database
     .select()
     .from(modelInstances)
-    .where(eq(modelInstances.id, id))
+    .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
     .limit(1)
   if (instance.length === 0) return { error: 'Model instance not found' as const }
 
@@ -378,13 +394,13 @@ export async function toggleInstance(
   const instance = await database
     .select()
     .from(modelInstances)
-    .where(eq(modelInstances.id, id))
+    .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
     .limit(1)
   if (instance.length === 0) return null
   const [updated] = await database
     .update(modelInstances)
     .set({ enabled: !instance[0].enabled, updatedAt: new Date() })
-    .where(eq(modelInstances.id, id))
+    .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
     .returning()
   const groupIdsMap = await fetchGroupIdsByInstanceIds([id], db, workspaceId)
   return attachGroupIds([updated], groupIdsMap)[0]
@@ -638,7 +654,7 @@ export async function testInstanceConnectivity(instanceId: string): Promise<Inst
   const [instance] = await database
     .select()
     .from(modelInstances)
-    .where(eq(modelInstances.id, instanceId))
+    .where(and(eq(modelInstances.id, instanceId), isNull(modelInstances.deletedAt)))
     .limit(1)
   if (!instance)
     return {
@@ -663,7 +679,7 @@ export async function testInstanceConnectivity(instanceId: string): Promise<Inst
   const [provider] = await database
     .select()
     .from(providers)
-    .where(eq(providers.id, instance.providerId))
+    .where(and(eq(providers.id, instance.providerId), isNull(providers.deletedAt)))
     .limit(1)
   if (!provider)
     return {

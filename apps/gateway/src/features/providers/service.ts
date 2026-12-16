@@ -1,4 +1,4 @@
-import { desc, eq, inArray, isNull } from '@xartifact/x-herald-db'
+import { and, desc, eq, inArray, isNull } from '@xartifact/x-herald-db'
 import { z } from 'zod'
 
 import type { Database } from '../../db/client'
@@ -156,16 +156,27 @@ export async function updateProvider(id: string, data: UpdateProviderCommand, db
 
 export async function deleteProvider(id: string, db?: Database): Promise<boolean> {
   const database = db ?? getDatabase()
-  const existing = await getProvider(id, db)
-  if (!existing || existing.deletedAt) return false
-  // 逻辑删除：标记 deletedAt 而非物理删除。
-  // 保留行以维持 request_logs / request_attempts 的外键引用完整性。
-  await database
-    .update(providers)
-    .set({ deletedAt: new Date(), updatedAt: new Date() })
-    .where(eq(providers.id, id))
-  logger.info({ providerId: id }, 'Provider soft-deleted')
-  return true
+  const deleted = await database.transaction(async (tx) => {
+    const now = new Date()
+    const [provider] = await tx
+      .update(providers)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(and(eq(providers.id, id), isNull(providers.deletedAt)))
+      .returning({ id: providers.id })
+    if (!provider) return false
+
+    // 保留日志外键引用；组关联也要清理此前已单独软删除的实例。
+    const owned = eq(modelInstances.providerId, id)
+    await tx
+      .update(modelInstances)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(and(owned, isNull(modelInstances.deletedAt)))
+    const ids = tx.select({ id: modelInstances.id }).from(modelInstances).where(owned)
+    await tx.delete(modelGroupMemberships).where(inArray(modelGroupMemberships.instanceId, ids))
+    return true
+  })
+  if (deleted) logger.info({ providerId: id }, 'Provider and instances soft-deleted')
+  return deleted
 }
 
 export async function toggleProvider(id: string, db?: Database) {
@@ -361,61 +372,65 @@ export async function syncModels(
   data: SyncModelsCommand,
   db?: Database,
 ): Promise<SyncModelsResult> {
-  const provider = await getProvider(id, db)
-  if (!provider) return { ok: false, code: 'NOT_FOUND' }
-  if (!provider.enabled) return { ok: false, code: 'DISABLED' }
+  return (db ?? getDatabase()).transaction(async (database): Promise<SyncModelsResult> => {
+    const [provider] = await database
+      .select({ enabled: providers.enabled })
+      .from(providers)
+      .where(and(eq(providers.id, id), isNull(providers.deletedAt)))
+      .for('share')
+    if (!provider) return { ok: false, code: 'NOT_FOUND' }
+    if (!provider.enabled) return { ok: false, code: 'DISABLED' }
 
-  const database = db ?? getDatabase()
-
-  const groupIds = data.groupIds ?? []
-  if (groupIds.length > 0) {
-    const groupRows = await database
-      .select({ id: modelGroups.id })
-      .from(modelGroups)
-      .where(inArray(modelGroups.id, groupIds))
-    if (groupRows.length !== groupIds.length) return { ok: false, code: 'GROUP_NOT_FOUND' }
-  }
-
-  const existing = await database
-    .select({ actualModelName: modelInstances.actualModelName })
-    .from(modelInstances)
-    .where(eq(modelInstances.providerId, id))
-  const existingSet = new Set(existing.map((i) => i.actualModelName))
-  const toCreate = data.models.filter((m) => !existingSet.has(m.id))
-  const skipped = data.models.length - toCreate.length
-
-  if (toCreate.length > 0) {
-    const inserted = await database
-      .insert(modelInstances)
-      .values(
-        toCreate.map((m) => ({
-          providerId: id,
-          name: m.name,
-          actualModelName: m.id,
-          description: m.description ?? null,
-          weight: 100,
-          costPer1kTokens: m.cost ?? null,
-          metadata: buildInstanceMetadata(m),
-        })),
-      )
-      .returning({ id: modelInstances.id })
-
-    if (groupIds.length > 0 && inserted.length > 0) {
-      await database
-        .insert(modelGroupMemberships)
-        .values(
-          inserted.flatMap((i) =>
-            groupIds.map((gid) => ({ groupId: gid, instanceId: i.id, priority: 0 })),
-          ),
-        )
+    const groupIds = data.groupIds ?? []
+    if (groupIds.length > 0) {
+      const groupRows = await database
+        .select({ id: modelGroups.id })
+        .from(modelGroups)
+        .where(inArray(modelGroups.id, groupIds))
+      if (groupRows.length !== groupIds.length) return { ok: false, code: 'GROUP_NOT_FOUND' }
     }
-  }
 
-  logger.info({ providerId: id, created: toCreate.length, skipped }, 'Models synced')
-  return {
-    ok: true,
-    created: toCreate.length,
-    skipped,
-    details: toCreate.map((m) => ({ id: m.id, name: m.name })),
-  }
+    const existing = await database
+      .select({ actualModelName: modelInstances.actualModelName })
+      .from(modelInstances)
+      .where(eq(modelInstances.providerId, id))
+    const existingSet = new Set(existing.map((i) => i.actualModelName))
+    const toCreate = data.models.filter((m) => !existingSet.has(m.id))
+    const skipped = data.models.length - toCreate.length
+
+    if (toCreate.length > 0) {
+      const inserted = await database
+        .insert(modelInstances)
+        .values(
+          toCreate.map((m) => ({
+            providerId: id,
+            name: m.name,
+            actualModelName: m.id,
+            description: m.description ?? null,
+            weight: 100,
+            costPer1kTokens: m.cost ?? null,
+            metadata: buildInstanceMetadata(m),
+          })),
+        )
+        .returning({ id: modelInstances.id })
+
+      if (groupIds.length > 0 && inserted.length > 0) {
+        await database
+          .insert(modelGroupMemberships)
+          .values(
+            inserted.flatMap((i) =>
+              groupIds.map((gid) => ({ groupId: gid, instanceId: i.id, priority: 0 })),
+            ),
+          )
+      }
+    }
+
+    logger.info({ providerId: id, created: toCreate.length, skipped }, 'Models synced')
+    return {
+      ok: true,
+      created: toCreate.length,
+      skipped,
+      details: toCreate.map((m) => ({ id: m.id, name: m.name })),
+    }
+  })
 }

@@ -142,7 +142,12 @@ export function useProviderPage() {
   }
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`确定要删除供应商 "${name}" 吗？\n\n此操作不可撤销。`)) return
+    if (
+      !confirm(
+        `确定要删除供应商 "${name}" 吗？\n\n该供应商的所有模型实例将一并删除，并从所有模型组中移除。此操作不可撤销。`,
+      )
+    )
+      return
     await deleteProvider.mutateAsync(id)
   }
 

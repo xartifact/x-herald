@@ -92,6 +92,8 @@ flowchart LR
 
 触发：`push` 到 `main|master|ci/**|feat/**|fix/**|refactor/**` 与 `v*` tag；`pull_request` 仅 `main|master`。
 
+构建阶段在 `bun install --frozen-lockfile` 之前复制所有 workspace 的 package.json，包括 packages/docs。更新 GitHub Actions 时，检查各 action.yml 的 runs.using，使用支持 Node.js 24 的版本。
+
 ### 镜像 tag
 
 | 场景 | tag |

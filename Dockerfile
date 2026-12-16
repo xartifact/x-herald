@@ -20,6 +20,7 @@ COPY package.json bun.lock* bun.lockb* ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/gateway/package.json ./apps/gateway/
 COPY packages/db/package.json ./packages/db/
+COPY packages/docs/package.json ./packages/docs/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/ai-agent/package.json ./packages/ai-agent/

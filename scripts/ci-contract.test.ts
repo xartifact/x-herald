@@ -112,6 +112,42 @@ describe('release gate ordering', () => {
   })
 })
 
+it('keeps checkout, cache, artifact and Docker actions off Node 20 releases', () => {
+  const minimum = new Map(
+    Object.entries({
+      'actions/checkout': 5,
+      'actions/cache': 5,
+      'actions/upload-artifact': 5,
+      'docker/setup-qemu-action': 4,
+      'docker/setup-buildx-action': 4,
+      'docker/login-action': 4,
+      'docker/metadata-action': 6,
+      'docker/build-push-action': 7,
+    }),
+  )
+  for (const source of [workflow, cliRelease]) {
+    for (const [, action, major] of source.matchAll(/uses:\s+([\w-]+\/[\w-]+)@v(\d+)/g)) {
+      const required = minimum.get(action)
+      if (required) expect(Number(major), action).toBeGreaterThanOrEqual(required)
+    }
+  }
+})
+
+it('copies every workspace manifest before the frozen Docker install', () => {
+  const install = dockerfile.indexOf('bun install --frozen-lockfile')
+  expect(install).toBeGreaterThan(0)
+  const beforeInstall = dockerfile.slice(0, install)
+  const { workspaces } = JSON.parse(read('package.json')) as { workspaces: string[] }
+  for (const pattern of workspaces) {
+    const manifests = new Bun.Glob(pattern + '/package.json')
+    for (const file of manifests.scanSync({ cwd: root })) {
+      expect(beforeInstall).toContain(
+        'COPY ' + file + ' ./' + file.slice(0, -'package.json'.length),
+      )
+    }
+  }
+})
+
 describe('build version chain', () => {
   it('declares every build arg in the Dockerfile', () => {
     const args = [

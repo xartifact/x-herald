@@ -13,7 +13,13 @@ export const requestLogger: MiddlewareHandler = async (c, next) => {
   const requestId = c.req.header('x-request-id') ?? crypto.randomUUID()
   c.set('requestId', requestId)
 
+  const traceId =
+    path.startsWith('/api/v1/') || path.endsWith('/chat/completions')
+      ? crypto.randomUUID()
+      : undefined
+  if (traceId) c.set('heraldRequestId', traceId)
   await next()
+  if (traceId) c.header('X-Herald-Request-Id', traceId)
 
   if (!isRequestLogEnabled()) {
     return

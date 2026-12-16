@@ -74,7 +74,11 @@ export class AccessModelRouter {
   async routeCandidates(context: RoutingContext): Promise<RouteResult[]> {
     const db = getDatabase()
 
-    const potentialTarget = await lookupActivePotentialTarget(context.requestedModel)
+    if (context.testInstanceId && context.requestedModel === CATCHALL_VM_NAME)
+      throw new RequestRejectedError('Cannot test catchall')
+    const potentialTarget = context.testInstanceId
+      ? null
+      : await lookupActivePotentialTarget(context.requestedModel)
     if (potentialTarget) {
       logger.info(
         {
@@ -100,6 +104,7 @@ export class AccessModelRouter {
       .limit(1)
 
     if (amResult.length === 0) {
+      if (context.testInstanceId) throw new ModelNotFoundError(context.requestedModel)
       // 没有找到已接入模型，且没有 route_to 覆盖时才记录为潜在模型
       if (!potentialTarget) {
         void recordPotentialHit(context.requestedModel, context.virtualKeyId)
@@ -125,6 +130,18 @@ export class AccessModelRouter {
       )
     }
 
+    if (
+      context.testInstanceId &&
+      ruleMatch.action.type !== 'route_to_group' &&
+      !(
+        ruleMatch.action.type === 'route_to_instance' &&
+        ruleMatch.action.targetId === context.testInstanceId
+      )
+    ) {
+      throw new RequestRejectedError(
+        'Instance test requires an explicit matching group or instance rule',
+      )
+    }
     const mappingResult: ModelMappingResult = {
       modelName: am.name,
       isMapped: true,

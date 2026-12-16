@@ -10,7 +10,7 @@ export interface ResolvedCredentials {
   baseUrl: string
   /** Admin JWT (or a raw admin password used as bearer). Falls back to the config file. */
   token?: string
-  /** Virtual key for /api/v1 proxy endpoints; never sent to admin routes. */
+  /** Virtual key for /api/v1 proxy endpoints; also required by the authenticated instance probe. */
   apiKey?: string
   /** Where the token came from, for `x-herald whoami`. */
   tokenSource?: 'flag' | 'env' | 'config'

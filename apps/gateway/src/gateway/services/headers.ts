@@ -43,6 +43,8 @@ export const PROVIDER_FILTERED_HEADERS = new Set([
   // 网关内部追踪（不应转发给 Provider）
   'x-conversation-id',
   'x-request-id',
+  'x-herald-request-id',
+  'x-herald-test-key',
 ])
 
 /**

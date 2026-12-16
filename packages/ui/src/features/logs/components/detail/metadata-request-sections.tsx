@@ -39,6 +39,14 @@ export function MetadataRequestSections({ log, resolveClientType }: MetadataRequ
             </div>
           }
         />
+        {log.requestGroupId && (
+          <InfoRow
+            label="网关请求 ID"
+            value={<span className="text-xs break-all">{log.requestGroupId}</span>}
+            copyable
+            mono
+          />
+        )}
         <InfoRow
           label="请求 ID"
           value={<span className="text-xs break-all">{log.id}</span>}

@@ -131,6 +131,7 @@ export interface LogMetadata {
 }
 
 export interface Log extends LogListItem {
+  requestGroupId?: string
   requestHeaders: Record<string, string> | null
   requestBody: Record<string, unknown> | null
   clientResponseHeaders: Record<string, string> | null

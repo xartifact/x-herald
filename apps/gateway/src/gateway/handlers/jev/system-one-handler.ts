@@ -63,7 +63,7 @@ export async function handleJevSystemOne(
       )
     }
 
-    const requestGroupId = crypto.randomUUID()
+    const requestGroupId = c.get('heraldRequestId') ?? crypto.randomUUID()
     const candidates = await accessModelRouter.routeCandidates({
       requestedModel: model,
       streaming: false,

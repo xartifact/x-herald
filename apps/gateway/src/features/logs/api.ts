@@ -26,7 +26,17 @@ import { getIntentLogsPage, getIntentStats } from './services/intent-log-service
 import type { IntentSource } from '@xartifact/x-herald-db'
 import { INTENT_SOURCE_VALUES } from '@xartifact/x-herald-db'
 import { getWorkspaceId } from '../workspaces/context'
+import { getRequestTrace } from './services/request-trace'
 const logsRoutes = new Hono()
+logsRoutes.get('/requests/:id', async (c) => {
+  const id = c.req.param('id')
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
+    return c.json({ success: false, error: 'Invalid request ID' }, 400)
+  const data = await getRequestTrace(getWorkspaceId(c), id)
+  return data
+    ? c.json({ success: true, data })
+    : c.json({ success: false, error: 'Request not found' }, 404)
+})
 
 logsRoutes.get('/live', (c) => {
   const workspaceId = getWorkspaceId(c)

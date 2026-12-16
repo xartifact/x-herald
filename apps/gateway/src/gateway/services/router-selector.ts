@@ -57,6 +57,8 @@ export interface RouteResult {
   rejections?: InstanceRejection[]
 }
 export interface RoutingContext {
+  /** Set only by the authenticated instance test route. */
+  testInstanceId?: string
   requestedModel: string
   streaming: boolean
   hasTools: boolean
@@ -263,15 +265,16 @@ export async function filterCandidates(
         return false
       }
       const capabilities = { ...group.capabilities, ...instance.config?.capabilityOverrides }
-      if (context.streaming && !capabilities.streaming) {
+      // A pinned admin probe measures support independently of the catalog declaration.
+      if (!context.testInstanceId && context.streaming && !capabilities.streaming) {
         rejections.push({ instanceName: instance.name, reason: 'streaming not supported' })
         return false
       }
-      if (context.hasTools && !capabilities.functionCalling) {
+      if (!context.testInstanceId && context.hasTools && !capabilities.functionCalling) {
         rejections.push({ instanceName: instance.name, reason: 'function calling not supported' })
         return false
       }
-      if (context.hasVision && !capabilities.vision) {
+      if (!context.testInstanceId && context.hasVision && !capabilities.vision) {
         rejections.push({ instanceName: instance.name, reason: 'vision not supported' })
         return false
       }

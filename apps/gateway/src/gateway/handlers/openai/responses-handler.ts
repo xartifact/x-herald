@@ -170,7 +170,7 @@ export async function handleResponsesAPI(
   let providerRequestHeaders: Record<string, string> | undefined
   let logId: string | undefined
   let attemptId: string | undefined
-  const requestGroupId = crypto.randomUUID()
+  const requestGroupId = c.get('heraldRequestId') ?? crypto.randomUUID()
   let retryCount = 0
   let routingContextParams: RoutingContext | undefined
 

@@ -128,6 +128,7 @@ async function logFailure(
   } = params
   const rc = params.routingContext
   await logRequest({
+    requestGroupId: params.c.get?.('heraldRequestId'),
     virtualKey,
     modelName: rc?.modelName ?? opts.requestedModel,
     originalModelName: rc?.originalModelName ?? opts.requestedModel,
@@ -137,6 +138,7 @@ async function logFailure(
     responseTimeMs: opts.responseTimeMs,
     requestHeaders,
     requestBody: params.rawBody,
+    statusCode: opts.statusCode,
     errorMessage: opts.errorMessage,
     errorType: opts.errorType,
     clientIp,
@@ -219,6 +221,7 @@ export async function handleGatewayError(params: GatewayErrorParams): Promise<Re
 
   if (error instanceof ProviderInvalidResponseError) {
     await logRequest({
+      requestGroupId: params.c.get?.('heraldRequestId'),
       virtualKey: params.virtualKey,
       modelName: requestedModel,
       status: 'failure',
@@ -256,6 +259,7 @@ export async function handleGatewayError(params: GatewayErrorParams): Promise<Re
 
   const detailedErrorMessage = extractDetailedErrorMessage(error)
   await logRequest({
+    requestGroupId: params.c.get?.('heraldRequestId'),
     virtualKey: params.virtualKey,
     modelName: params.routingContext?.modelName ?? requestedModel,
     originalModelName: params.routingContext?.originalModelName ?? requestedModel,
@@ -336,6 +340,7 @@ export async function handleProviderError(params: ProviderErrorParams): Promise<
   }
 
   await logRequest({
+    requestGroupId: params.c.get?.('heraldRequestId'),
     virtualKey,
     modelName: originalModelName,
     originalModelName,
@@ -419,6 +424,7 @@ export async function handleProviderErrorPassthrough(
   const providerResponseHeaders = extractProviderResponseHeaders(response)
 
   await logRequest({
+    requestGroupId: params.c.get?.('heraldRequestId'),
     virtualKey,
     modelName: originalModelName,
     originalModelName,

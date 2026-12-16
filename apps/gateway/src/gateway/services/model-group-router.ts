@@ -68,6 +68,7 @@ export class ModelGroupRouter {
       .where(
         and(
           eq(modelGroupMemberships.groupId, group.id),
+          context.testInstanceId ? eq(modelInstances.id, context.testInstanceId) : undefined,
           eq(modelInstances.enabled, true),
           isNull(modelInstances.deletedAt),
           eq(providers.enabled, true),
@@ -95,7 +96,9 @@ export class ModelGroupRouter {
     }
 
     const strategy = group.routingConfig?.strategy ?? 'priority'
-    const sorted = await selectByStrategy(filtered, strategy, group.id)
+    const sorted = context.testInstanceId
+      ? filtered
+      : await selectByStrategy(filtered, strategy, group.id)
     const perfMap = await fetchGroupInstancesPerf(group.id)
 
     logger.debug(

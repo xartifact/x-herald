@@ -1773,6 +1773,14 @@
       ]
     },
     {
+      "command": "x-herald logs request <id>",
+      "method": "GET",
+      "path": "/api/logs/requests/:id",
+      "description": "按网关请求 ID 查询尝试和参数差异",
+      "args": ["id"],
+      "options": []
+    },
+    {
       "command": "x-herald workspaces get <id>",
       "method": "GET",
       "path": "/api/workspaces/:id",

@@ -12,6 +12,7 @@ import {
 } from '@xartifact/x-herald-db'
 
 import { getDatabase } from '../../../db/client'
+import { circuitBreakerRegistry } from '../circuit-breaker'
 import { modelGroupRouter } from '../model-group-router'
 import {
   buildSelectionReason,
@@ -175,6 +176,11 @@ export async function routeToInstance(
   }
 
   const { instance, provider } = instanceResult[0]
+  if (
+    context.testInstanceId &&
+    (instance.status === 'down' || (await circuitBreakerRegistry.isOpen(instance.id)))
+  )
+    throw new NoAvailableInstanceError(am.name, 'Instance is down or circuit is open')
 
   let group = null
   const membershipResult = await db
@@ -184,6 +190,9 @@ export async function routeToInstance(
     .where(
       and(
         eq(modelGroupMemberships.instanceId, instance.id),
+        context.testInstanceId
+          ? and(isNull(modelGroups.deletedAt), eq(modelGroups.enabled, true))
+          : undefined,
         eq(modelGroups.workspaceId, context.workspaceId ?? DEFAULT_WORKSPACE_ID),
       ),
     )
@@ -197,6 +206,11 @@ export async function routeToInstance(
     group = groupResult[0] || null
   }
 
+  if (context.testInstanceId && !group)
+    throw new NoAvailableInstanceError(
+      am.name,
+      'No enabled group in this workspace for the selected instance',
+    )
   const resolvedGroup = group || {
     id: 'access',
     workspaceId: context.workspaceId ?? DEFAULT_WORKSPACE_ID,

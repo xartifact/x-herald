@@ -890,6 +890,14 @@ export const SPEC_COMMANDS: SpecCommand[] = [
   },
 
   {
+    group: 'logs',
+    name: 'request',
+    args: ['id'],
+    method: 'GET',
+    path: '/requests/:id',
+    description: '按网关请求 ID 查询尝试和参数差异',
+  },
+  {
     group: 'workspaces',
     name: 'get',
     args: ['id'],

@@ -31,6 +31,7 @@ export async function handleOpenAIChatCompletion(
   c: Context,
   isStreaming: boolean,
   preprocessedBody?: Record<string, unknown>,
+  testInstanceId?: string,
 ): Promise<Response> {
   const startTime = Date.now()
   const requestId = c.get('requestId') ?? crypto.randomUUID()
@@ -83,8 +84,9 @@ export async function handleOpenAIChatCompletion(
         403,
       )
     }
-    const requestGroupId = crypto.randomUUID()
+    const requestGroupId = c.get('heraldRequestId') ?? crypto.randomUUID()
     const candidates = await accessModelRouter.routeCandidates({
+      testInstanceId,
       requestedModel: standardReq.model,
       streaming: standardReq.stream || false,
       hasTools: !!standardReq.tools?.length,
@@ -96,6 +98,8 @@ export async function handleOpenAIChatCompletion(
       workspaceId: virtualKey.workspaceId,
       request: standardReq,
     })
+    if (testInstanceId && (candidates.length !== 1 || candidates[0].instance.id !== testInstanceId))
+      throw new ModelNotFoundError(standardReq.model)
     if (!candidates.length) throw new ModelNotFoundError(standardReq.model)
 
     // 构建路由链路快照（供日志/查询使用）
@@ -211,7 +215,7 @@ export async function handleOpenAIChatCompletion(
         })
 
         const retryConfig = {
-          maxRetries: instance.config?.retryConfig?.maxRetries ?? 2,
+          maxRetries: testInstanceId ? 0 : (instance.config?.retryConfig?.maxRetries ?? 2),
           baseDelay: instance.config?.retryConfig?.retryDelay ?? 500,
           maxDelay: 30000,
           retryableStatusCodes: instance.config?.retryConfig?.retryableStatusCodes ?? [

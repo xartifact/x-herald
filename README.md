@@ -218,6 +218,7 @@ Image: `ghcr.io/xartifact/x-herald:alpha`
 
 ## Documentation
 
+- [固定实例测试与请求追踪](docs/instance-testing.md)
 - `docs/architecture-fix-plan.md` — architecture fix plan
 - `docs/troubleshooting-thinking-mode-400.md` — thinking-mode 400 (reasoning_content) playbook
 - `docs/client-disconnect-logging-fix-plan.md` — client-disconnect logging semantics

@@ -83,7 +83,7 @@ export async function handleAnthropicMessages(
         403,
       )
     }
-    const requestGroupId = crypto.randomUUID()
+    const requestGroupId = c.get('heraldRequestId') ?? crypto.randomUUID()
     const candidates = await accessModelRouter.routeCandidates({
       requestedModel: standardReq.model,
       streaming: standardReq.stream || false,

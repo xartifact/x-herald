@@ -40,7 +40,7 @@ program
   .version(pkg.version)
   .option('-u, --url <url>', 'API base URL（默认 $X_HERALD_URL 或 http://localhost:3000）')
   .option('-t, --token <token>', '管理员 JWT（默认 $X_HERALD_TOKEN 或配置文件）')
-  .option('-k, --api-key <key>', '虚拟密钥，仅用于 /api/v1（默认 $X_HERALD_API_KEY）')
+  .option('-k, --api-key <key>', '虚拟密钥，用于 /api/v1 和实例探测（默认 $X_HERALD_API_KEY）')
   .option('-f, --format <format>', 'json | table | raw（默认 json）')
   .option('--workspace <id>', '工作区 ID（默认 $X_HERALD_WORKSPACE_ID）')
   .hook('preAction', () => {
@@ -132,6 +132,17 @@ registerSpecCommands(
   deps,
   executeSpec,
 )
+
+program
+  .command('probe <instance> <model>')
+  .description('对固定实例执行有限的能力探测，需管理员令牌和虚拟密钥')
+  .requiredOption('--checks <list>', 'thinking,sse,tools,json,vision,logprobs,fim，逗号分隔')
+  .action(async (instance: string, model: string, opts: { checks: string }) => {
+    const { probe } = await import('./probe')
+    const plan = { instance, model, checks: [...new Set(opts.checks.split(','))] }
+    if (program.opts().dryRun) return printResult(plan, { format: 'json' })
+    printResult(await probe(credentials(), plan), { format: 'json' })
+  })
 
 // ── escape hatch for endpoints added after this release ─────────────────────
 program

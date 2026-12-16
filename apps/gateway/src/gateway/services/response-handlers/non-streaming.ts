@@ -225,6 +225,21 @@ async function handleTransformed(
     throw new Error(`No response adapter for protocol: ${incomingProtocol}`)
   const adaptedRes = await egressTransformer.adaptResponse(standardRes, ctx)
   const responseData = (await adaptedRes.json()) as Record<string, unknown>
+  // Same-protocol adapters have a narrower response type than OpenAI providers.
+  if (params.incomingProtocol === 'openai' && targetProtocol === 'openai') {
+    for (const key of ['system_fingerprint', 'usage'])
+      if (Object.hasOwn(providerResponseData, key)) responseData[key] = providerResponseData[key]
+    const original = providerResponseData.choices
+    if (Array.isArray(original) && Array.isArray(responseData.choices)) {
+      for (const [i, choice] of responseData.choices.entries()) {
+        const source = original[i]
+        if (!source || !choice) continue
+        if (Object.hasOwn(source, 'logprobs')) choice.logprobs = source.logprobs
+        if (source.message && choice.message && Object.hasOwn(source.message, 'reasoning_content'))
+          choice.message.reasoning_content = source.message.reasoning_content
+      }
+    }
+  }
 
   const responseTimeMs = Date.now() - params.startTime
   const providerResponseHeaders = extractProviderResponseHeaders(response)

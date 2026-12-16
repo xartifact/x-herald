@@ -171,6 +171,9 @@ export interface StandardRequest {
   temperature?: number
   max_tokens?: number
   top_p?: number
+  thinking?: boolean | { type: string; [key: string]: unknown }
+  logprobs?: boolean
+  top_logprobs?: number
   top_k?: number
   frequency_penalty?: number
   presence_penalty?: number

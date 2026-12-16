@@ -44,6 +44,9 @@ export interface OpenAIRequest {
   max_tokens?: number
   max_completion_tokens?: number
   top_p?: number
+  thinking?: boolean | { type: string; [key: string]: unknown }
+  logprobs?: boolean
+  top_logprobs?: number
   frequency_penalty?: number
   presence_penalty?: number
   stream?: boolean

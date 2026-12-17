@@ -115,7 +115,13 @@ function WorkspaceSwitcher() {
             {!active.isDefault ? (
               <DropdownMenuItem
                 onClick={async () => {
-                  if (!window.confirm(`删除空 workspace「${active.name}」？`)) return
+                  if (
+                    !window.confirm(
+                      `删除 workspace「${active.name}」？\n\n` +
+                        '该 workspace 下的密钥、接入模型、模型组、路由规则、请求日志与成本记录都会一并删除，不可恢复。',
+                    )
+                  )
+                    return
                   try {
                     await del(`/api/workspaces/${active.id}`)
                     const rows = await get<Workspace[]>('/api/workspaces')
@@ -123,9 +129,7 @@ function WorkspaceSwitcher() {
                     const fallback = rows.find((workspace) => workspace.isDefault) ?? rows[0]
                     if (fallback) switchTo(fallback.id)
                   } catch (error) {
-                    window.alert(
-                      error instanceof Error ? error.message : '删除失败；只能删除空 workspace',
-                    )
+                    window.alert(error instanceof Error ? error.message : '删除 workspace 失败')
                   }
                 }}
               >

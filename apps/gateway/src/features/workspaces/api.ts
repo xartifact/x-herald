@@ -44,10 +44,8 @@ workspacesRoutes.delete('/:id', async (c) => {
   if ('error' in result) {
     if (result.error === 'NOT_FOUND')
       return c.json({ success: false, error: 'Workspace not found' }, 404)
-    if (result.error === 'DEFAULT_WORKSPACE') {
-      return c.json({ success: false, error: 'The default workspace cannot be deleted' }, 400)
-    }
-    return c.json({ success: false, error: 'Workspace must be empty before deletion' }, 409)
+    return c.json({ success: false, error: 'The default workspace cannot be deleted' }, 400)
   }
-  return c.json({ success: true })
+  // `summary` 告诉调用方到底删掉了什么（便于确认“彻底清理”真的发生了）。
+  return c.json({ success: true, data: result.summary })
 })

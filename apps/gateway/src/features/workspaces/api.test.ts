@@ -99,7 +99,7 @@ describe('workspaces API', () => {
     expect(res.status).toBe(400)
   })
 
-  it('rejects deleting a workspace that still contains scoped resources', async () => {
+  it('deletes a workspace with scoped resources and reports what it removed', async () => {
     const workspaceResponse = await authenticatedRequest(
       ctx.app,
       'POST',
@@ -110,13 +110,14 @@ describe('workspaces API', () => {
       },
     )
     const workspace = await parseJson<{ id: string }>(workspaceResponse)
+    const workspaceId = workspace.body.data.id
     const accessModelResponse = await authenticatedRequest(
       ctx.app,
       'POST',
       '/api/access-models',
       ctx.token,
       {
-        headers: { 'X-Workspace-Id': workspace.body.data.id },
+        headers: { 'X-Workspace-Id': workspaceId },
         body: { name: `workspace-model-${crypto.randomUUID()}` },
       },
     )
@@ -125,10 +126,17 @@ describe('workspaces API', () => {
     const deleteResponse = await authenticatedRequest(
       ctx.app,
       'DELETE',
-      `/api/workspaces/${workspace.body.data.id}`,
+      `/api/workspaces/${workspaceId}`,
       ctx.token,
     )
-    expect(deleteResponse.status).toBe(409)
+    expect(deleteResponse.status).toBe(200)
+    const deleted = await parseJson<{ accessModels: number }>(deleteResponse)
+    expect(deleted.body.data.accessModels).toBe(1)
+
+    // 空间已消失：后续请求该 scope 直接 404。
+    const afterDelete = await authenticatedRequest(ctx.app, 'GET', '/api/workspaces', ctx.token)
+    const rows = await parseJson<Array<{ id: string }>>(afterDelete)
+    expect(rows.body.data.some((w) => w.id === workspaceId)).toBe(false)
   })
 
   it('rejects a missing or malformed workspace scope on workspace-scoped APIs', async () => {

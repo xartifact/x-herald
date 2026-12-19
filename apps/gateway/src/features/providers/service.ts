@@ -386,7 +386,7 @@ export async function syncModels(
       const groupRows = await database
         .select({ id: modelGroups.id })
         .from(modelGroups)
-        .where(inArray(modelGroups.id, groupIds))
+        .where(and(inArray(modelGroups.id, groupIds), isNull(modelGroups.deletedAt)))
       if (groupRows.length !== groupIds.length) return { ok: false, code: 'GROUP_NOT_FOUND' }
     }
 

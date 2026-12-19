@@ -19,7 +19,7 @@ export function useProviderInstanceState() {
   const getGroupName = useCallback(
     (id: string | null) => {
       const group = groups.find((item) => item.id === id)
-      return group?.displayName || group?.name || id || '-'
+      return group?.displayName || group?.name || '-'
     },
     [groups],
   )

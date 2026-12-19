@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test'
 import { setupCrudTest, teardownCrudTest, type CrudTestContext } from '../../test/crud-helper'
+import { createTestModelGroup } from '../../test/factories'
 import { getDatabase } from '../../db/client'
-import { accessModels } from '@xartifact/x-herald-db'
+import { accessModels, eq, modelGroups } from '@xartifact/x-herald-db'
 
 import {
   activateVersion,
@@ -15,6 +16,7 @@ import {
   saveDraft,
   subscribeToRouteRuleChanges,
 } from './service'
+import { deleteAccessModel } from '../access-models/service'
 
 let ctx: CrudTestContext
 let amId: string

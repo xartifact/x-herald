@@ -45,10 +45,14 @@ export function clearRouteRuleCache(): void {
 /** 启动时调用：从 DB 加载所有 active route_rules 到内存缓存。 */
 export async function loadAllActiveRouteRules(db?: Database): Promise<RouteRule[]> {
   const database = db ?? getDatabase()
-  const rows = await database.select().from(routeRules).where(eq(routeRules.active, true))
+  const rows = await database
+    .select({ rule: routeRules })
+    .from(routeRules)
+    .innerJoin(accessModels, eq(routeRules.accessModelId, accessModels.id))
+    .where(and(eq(routeRules.active, true), isNull(accessModels.deletedAt)))
 
   activeCache.clear()
-  for (const row of rows) activeCache.set(row.accessModelId, row)
+  for (const { rule } of rows) activeCache.set(rule.accessModelId, rule)
   loaded = true
   logger.info({ count: activeCache.size }, 'route rules (active) loaded into memory cache')
   return Array.from(activeCache.values())
@@ -115,7 +119,13 @@ export async function saveDraft(
   const [accessModel] = await database
     .select({ id: accessModels.id })
     .from(accessModels)
-    .where(and(eq(accessModels.id, accessModelId), eq(accessModels.workspaceId, workspaceId)))
+    .where(
+      and(
+        eq(accessModels.id, accessModelId),
+        eq(accessModels.workspaceId, workspaceId),
+        isNull(accessModels.deletedAt),
+      ),
+    )
     .limit(1)
   if (!accessModel) throw new AppError(404, 'Access model not found', 'ACCESS_MODEL_NOT_FOUND')
 
@@ -132,7 +142,13 @@ export async function saveDraft(
     const groups = await database
       .select({ id: modelGroups.id })
       .from(modelGroups)
-      .where(and(eq(modelGroups.workspaceId, workspaceId), inArray(modelGroups.id, targetGroupIds)))
+      .where(
+        and(
+          eq(modelGroups.workspaceId, workspaceId),
+          isNull(modelGroups.deletedAt),
+          inArray(modelGroups.id, targetGroupIds),
+        ),
+      )
     if (groups.length !== targetGroupIds.length) {
       throw new AppError(
         400,
@@ -218,6 +234,12 @@ export async function deleteVersion(
   await database
     .delete(routeRules)
     .where(and(eq(routeRules.id, id), eq(routeRules.workspaceId, workspaceId)))
+}
+
+/** 从内存缓存逐出某接入模型的 active 规则并通知订阅者（接入模型删除时调用）。 */
+export function evictAccessModelRouteRules(accessModelId: string): void {
+  activeCache.delete(accessModelId)
+  notifySubscribers(accessModelId)
 }
 
 /** 订阅路由规则变更通知（RouteRuleEngine 注册以接收按接入模型的 invalidate 信号）。 */

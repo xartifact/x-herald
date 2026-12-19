@@ -3,6 +3,7 @@ export {
   activateVersion,
   clearRouteRuleCache,
   deleteVersion,
+  evictAccessModelRouteRules,
   getActiveRouteRule,
   getRouteOverview,
   listVersions,

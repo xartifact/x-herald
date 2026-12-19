@@ -11,9 +11,9 @@ vi.mock('next-themes', () => ({
 
 vi.mock('@xartifact/x-herald-shared', async (importOriginal) => ({
   ...(await importOriginal()),
-  APP_VERSION: '0.1.1',
+  APP_VERSION: '0.2.0',
   GIT_COMMIT_HASH: 'deadbee',
-  BUILD_REF: 'v0.1.1',
+  BUILD_REF: 'v0.2.0',
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -57,10 +57,10 @@ describe('AdminNav build identity', () => {
       </QueryClientProvider>,
     )
 
-    expect(screen.getByText('v0.1.1')).toBeTruthy()
+    expect(screen.getByText('v0.2.0')).toBeTruthy()
     expect(screen.getByText('deadbee')).toBeTruthy()
-    expect(screen.getByText('@v0.1.1')).toBeTruthy()
-    expect(screen.getByTitle('x-herald 0.1.1 (commit deadbee, ref v0.1.1)')).toBeTruthy()
+    expect(screen.getByText('@v0.2.0')).toBeTruthy()
+    expect(screen.getByTitle('x-herald 0.2.0 (commit deadbee, ref v0.2.0)')).toBeTruthy()
   })
   it('updates the visible page label and document title when the route changes', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })

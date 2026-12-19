@@ -1,6 +1,6 @@
 {
   "name": "x-herald",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Modern LLM Gateway with protocol conversion, smart routing, and high availability",
   "license": "Apache-2.0",

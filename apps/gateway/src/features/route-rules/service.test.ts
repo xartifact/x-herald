@@ -130,4 +130,49 @@ describe('route-rules service', () => {
 
     expect(notified).toBe(amId)
   })
+
+  it('loadAllActiveRouteRules excludes active rules of soft-deleted access models', async () => {
+    const draft = await saveDraft(amId, { nodes: [], edges: [] })
+    await activateVersion(draft.id)
+    const db = getDatabase()
+    await db.update(accessModels).set({ deletedAt: new Date() }).where(eq(accessModels.id, amId))
+
+    const rows = await loadAllActiveRouteRules()
+    expect(rows.some((r) => r.accessModelId === amId)).toBe(false)
+    expect(peekActiveRouteRule(amId)).toBeNull()
+  })
+
+  it('saveDraft rejects a target group that is soft-deleted', async () => {
+    const db = getDatabase()
+    const deletedGroupId = createTestModelGroup({ deletedAt: new Date() }).id
+    await db
+      .insert(modelGroups)
+      .values(createTestModelGroup({ id: deletedGroupId, deletedAt: new Date() }))
+
+    await expect(
+      saveDraft(amId, {
+        nodes: [
+          {
+            id: 'target-1',
+            type: 'target',
+            position: { x: 0, y: 0 },
+            data: { actionType: 'route_to_group', targetId: deletedGroupId },
+          } as never,
+        ],
+        edges: [],
+      }),
+    ).rejects.toThrow()
+    expect(await listVersions(amId)).toEqual([])
+  })
+
+  it('deleteAccessModel removes its route rules and evicts the cached active rule', async () => {
+    const draft = await saveDraft(amId, { nodes: [], edges: [] })
+    await activateVersion(draft.id)
+    expect(peekActiveRouteRule(amId)?.id).toBe(draft.id)
+
+    const deleted = await deleteAccessModel(amId)
+    expect(deleted).not.toBeNull()
+    expect(peekActiveRouteRule(amId)).toBeNull()
+    expect(await getVersion(draft.id)).toBeNull()
+  })
 })

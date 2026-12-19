@@ -152,6 +152,46 @@ describe('markStreamAborted — 客户端主动取消 vs 真正断连的状态�
     expect(lastRequestLogsSet?.statusCode).toBe(499)
   })
 
+  it('携带已采集内容时：streamContent/streamProgress/responseBody 一并落库', async () => {
+    lastRequestLogsSet = undefined
+    lastRequestAttemptsSet = undefined
+
+    const streamContent = {
+      thinkingBlocks: ['think'],
+      contentChunks: ['done'],
+      allChunks: [{ type: 'x' }],
+    }
+    const streamProgress = { chunksProcessed: 2, bytesReceived: 10, lastChunkAt: 1 }
+    const responseBody = { type: 'stream_summary', streamContent }
+
+    await markStreamAborted('log-10', 'attempt-10', true, {
+      streamContent,
+      streamProgress,
+      responseBody,
+      providerResponseBody: { type: 'provider_summary', streamContent },
+    })
+
+    expect(lastRequestLogsSet?.streamContent).toEqual(streamContent)
+    expect(lastRequestLogsSet?.streamProgress).toEqual(streamProgress)
+    expect(lastRequestLogsSet?.responseBody).toEqual(responseBody)
+    expect(lastRequestAttemptsSet?.providerResponseBody).toEqual({
+      type: 'provider_summary',
+      streamContent,
+    })
+  })
+
+  it('未传内容时不写 streamContent/responseBody 字段，避免覆盖已有快照', async () => {
+    lastRequestLogsSet = undefined
+    lastRequestAttemptsSet = undefined
+
+    await markStreamAborted('log-11', 'attempt-11', true)
+
+    expect('streamContent' in (lastRequestLogsSet ?? {})).toBe(false)
+    expect('streamProgress' in (lastRequestLogsSet ?? {})).toBe(false)
+    expect('responseBody' in (lastRequestLogsSet ?? {})).toBe(false)
+    expect('providerResponseBody' in (lastRequestAttemptsSet ?? {})).toBe(false)
+  })
+
   it('temp- 前缀的 logId 直接跳过，不写库', async () => {
     lastRequestLogsSet = undefined
 

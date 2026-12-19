@@ -332,6 +332,15 @@ describe('handleStreamingResponse', () => {
     const abortedArgs = mockMarkStreamAborted.mock.calls[0] as unknown[]
     expect(abortedArgs[0]).toBe('log-789')
     expect(abortedArgs[1]).toBe('attempt-abc')
+    // 断开时携带已采集内容：否则详情页 Response 恒空
+    const abortOpts = abortedArgs[3] as {
+      streamContent?: { contentChunks?: string[]; thinkingBlocks?: string[] }
+      streamProgress?: { chunksProcessed: number }
+      responseBody?: { streamContent?: unknown }
+    }
+    expect(abortOpts.streamContent?.contentChunks).toEqual(['a'])
+    expect(abortOpts.streamProgress?.chunksProcessed).toBeGreaterThan(0)
+    expect(abortOpts.responseBody?.streamContent).toEqual(abortOpts.streamContent)
   })
 
   /* 6b. Client disconnect AFTER stream fully consumed → success kept, no abort mark */
@@ -364,6 +373,41 @@ describe('handleStreamingResponse', () => {
     expect(mockMarkStreamAborted).not.toHaveBeenCalled()
     const callArgs = mockFinalizeStreamLog.mock.calls[0] as unknown[]
     expect(callArgs[1]).toMatchObject({ status: 'success' })
+  })
+
+  /* 6c. Mid-stream disconnect preserves thinking content captured so far */
+  it('persists captured thinking content when client disconnects mid-stream', async () => {
+    const abortController = new AbortController()
+    const events = [
+      { id: '1', choices: [{ delta: { reasoning_content: 'let me think' } }] },
+      { id: '2', choices: [{ delta: { content: 'answer' } }] },
+    ]
+
+    const params = createParams({
+      response: new Response(createSSEStream(events), {
+        headers: { 'content-type': 'text/event-stream' },
+      }),
+      logId: 'log-think',
+      attemptId: 'attempt-think',
+      request: new Request('http://localhost/v1/chat/completions', {
+        signal: abortController.signal,
+      }),
+    })
+
+    const result = await handleStreamingResponse(params)
+    const reader = result.body!.getReader()
+    await reader.read()
+    abortController.abort()
+    // abort listener 同步调用 markStreamAborted；等待微任务让其落定
+    await Promise.resolve()
+
+    expect(mockMarkStreamAborted).toHaveBeenCalledTimes(1)
+    const abortOpts = mockMarkStreamAborted.mock.calls[0][3] as {
+      streamContent?: { thinkingBlocks?: string[]; contentChunks?: string[] }
+      responseBody?: { thinkingContent?: string }
+    }
+    expect(abortOpts.streamContent?.thinkingBlocks).toEqual(['let me think'])
+    expect(abortOpts.responseBody?.thinkingContent).toBe('let me think')
   })
   /* 7. logEventBus emits started event on stream start */
   it('emits started event via logEventBus', async () => {

@@ -574,6 +574,14 @@ export async function markStreamAborted(
     statusCode?: number
     /** 请求耗时（Date.now()-startTime），修正初始行 responseTimeMs=0 占位 */
     responseTimeMs?: number
+    /** 断开前已采集的流内容（thinking/content/allChunks），随收尾落库 */
+    streamContent?: StreamContent
+    /** 断开前已采集的流进度 */
+    streamProgress?: StreamProgress
+    /** 客户端视角的响应体摘要（与 finalize 路径形状对齐） */
+    responseBody?: unknown
+    /** Provider 视角的响应体摘要（写入 attempt） */
+    providerResponseBody?: unknown
   },
 ): Promise<void> {
   if (!logId || logId.startsWith('temp-')) {
@@ -621,6 +629,15 @@ export async function markStreamAborted(
               outputTokens,
               totalTokens: inputTokens + outputTokens,
             }),
+            ...(opts?.streamContent !== undefined && {
+              streamContent: opts.streamContent,
+            }),
+            ...(opts?.streamProgress !== undefined && {
+              streamProgress: opts.streamProgress,
+            }),
+            ...(opts?.responseBody !== undefined && {
+              responseBody: opts.responseBody,
+            }),
             metadata: sql`${requestLogs.metadata} || jsonb_build_object('routing', coalesce(${requestLogs.metadata}->'routing', '{}'::jsonb) || jsonb_build_object(${sql.join(
               [
                 sql`'disconnectKind'`,
@@ -643,6 +660,9 @@ export async function markStreamAborted(
               status,
               statusCode: opts?.statusCode ?? 499,
               ...(opts?.responseTimeMs !== undefined && { durationMs: opts.responseTimeMs }),
+              ...(opts?.providerResponseBody !== undefined && {
+                providerResponseBody: opts.providerResponseBody,
+              }),
             })
             .where(eq(requestAttempts.id, attemptId)),
         )

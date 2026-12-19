@@ -373,6 +373,29 @@ describe('StreamResponseCollector', () => {
       expect(content.thinkingBlocks).toEqual(['abc123'])
     })
 
+    it('extracts OpenAI Responses output_text delta content', () => {
+      const collector = new StreamResponseCollector()
+      collector.processEvent(
+        JSON.stringify({ type: 'response.output_text.delta', delta: 'resp-text' }),
+      )
+
+      const content = collector.getFullContent()
+      expect(content.contentChunks).toEqual(['resp-text'])
+    })
+
+    it('extracts OpenAI Responses reasoning summary delta as thinking', () => {
+      const collector = new StreamResponseCollector()
+      collector.processEvent(
+        JSON.stringify({ type: 'response.reasoning_summary_text.delta', delta: 'thinking...' }),
+      )
+      collector.processEvent(
+        JSON.stringify({ type: 'response.reasoning_text.delta', delta: 'more thinking' }),
+      )
+
+      const content = collector.getFullContent()
+      expect(content.thinkingBlocks).toEqual(['thinking...', 'more thinking'])
+    })
+
     it('sets hasToolCalls when tool_calls are present', () => {
       const collector = new StreamResponseCollector()
       collector.processEvent(

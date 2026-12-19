@@ -404,14 +404,34 @@ export async function handleStreamingResponse(params: ResponseHandlerParams): Pr
         }
         isLogFinalized = true
         const usage = clientCollector.getUsage()
+        const fullContent = clientCollector.getFullContent()
+        const partialProgress = {
+          ...clientCollector.getProgress(),
+          lastChunkAt: providerCollector.getProgress().lastChunkAt,
+        }
+        const providerContent = providerCollector.getFullContent()
+        const providerProgress = providerCollector.getProgress()
         // 单写者收尾：不再先 finalizeLog('failure') 再被 markStreamAborted 覆盖，
         // 消除实时订阅者看到 failure 闪现 + 双写竞态。
+        // 断开时也要把已采集的思考/文本内容落库，否则详情页 Response 恒空。
         await markStreamAborted(logId, attemptId, hadPartialData, {
           usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens },
           responseModelName: providerCollector.getProviderModel(),
           terminalSeen: completeThenHangup,
           isStreaming: true,
           responseTimeMs: elapsedMs,
+          streamContent: fullContent,
+          streamProgress: partialProgress,
+          responseBody: {
+            ...(clientCollector.getSummary(incomingProtocol) as Record<string, unknown>),
+            streamContent: fullContent,
+            streamProgress: partialProgress,
+          },
+          providerResponseBody: {
+            ...(providerCollector.getSummary(targetProtocol) as Record<string, unknown>),
+            streamContent: providerContent,
+            streamProgress: providerProgress,
+          },
         })
         logEventBus.emitLog({ event: 'aborted', workspaceId: params.virtualKey.workspaceId, logId })
       },

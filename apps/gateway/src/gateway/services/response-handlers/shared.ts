@@ -283,6 +283,10 @@ export class StreamResponseCollector {
     if (json.choices?.[0]?.delta?.content) {
       content = json.choices[0].delta.content
     }
+    // OpenAI Responses 格式
+    else if (json.type === 'response.output_text.delta' && typeof json.delta === 'string') {
+      content = json.delta
+    }
     // Anthropic 格式
     else if (json.type === 'content_block_delta' && json.delta?.type === 'text_delta') {
       content = json.delta.text
@@ -303,6 +307,14 @@ export class StreamResponseCollector {
     // OpenAI 变体：delta.reasoning（部分厂商使用不同字段名）
     if (json.choices?.[0]?.delta?.reasoning) {
       return json.choices[0].delta.reasoning
+    }
+    // OpenAI Responses 格式：推理摘要/正文增量
+    if (
+      (json.type === 'response.reasoning_summary_text.delta' ||
+        json.type === 'response.reasoning_text.delta') &&
+      typeof json.delta === 'string'
+    ) {
+      return json.delta
     }
     // Anthropic: thinking_delta / thinking
     if (json.type === 'content_block_delta') {

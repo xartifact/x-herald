@@ -664,12 +664,26 @@ export async function handleResponsesAPI(
           const sawChunks =
             usage.inputTokens > 0 || usage.outputTokens > 0 || collector.hasFinished()
           if (logId && !logId.startsWith('temp-')) {
+            const fullContent = collector.getFullContent()
+            const progress = collector.getProgress()
             void markStreamAborted(logId, attemptId ?? '', sawChunks, {
               usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens },
               responseModelName: collector.getProviderModel(),
               terminalSeen: collector.hasFinished(),
               isStreaming: true,
               responseTimeMs: Date.now() - startTime,
+              streamContent: fullContent,
+              streamProgress: progress,
+              responseBody: {
+                ...(collector.getSummary('responses') as Record<string, unknown>),
+                streamContent: fullContent,
+                streamProgress: progress,
+              },
+              providerResponseBody: {
+                ...(collector.getSummary('responses') as Record<string, unknown>),
+                streamContent: fullContent,
+                streamProgress: progress,
+              },
             })
           }
           logger.info({ logId, attemptId, reason }, 'Responses stream cancelled by client')

@@ -468,17 +468,30 @@ describe('handleResponsesAPI', () => {
       stream: true,
     })
 
+    // 读到包含文本增量的 chunk 让 monitor 处理（collector 采集到内容），再模拟客户端取消
+    const reader = response.body!.getReader()
+    for (let i = 0; i < 2; i++) await reader.read()
     // 客户端取消读取 → monitor.cancel() → markStreamAborted
-    await response.body?.cancel('client-gone')
+    await reader.cancel('client-gone')
     // cancel 是异步传播的，给微任务一个周转机会
     await new Promise<void>((resolve) => setTimeout(resolve, 20))
 
+    // 读取了含增量的 chunk 后 collector 已产出内容 → sawChunks 为 true
     expect(markStreamAbortedMock).toHaveBeenCalledWith(
       'log-test-id',
       'attempt-test-id',
-      false,
+      true,
       expect.objectContaining({ usage: expect.anything() }),
     )
+    // 取消时已采集的内容必须随收尾落库
+    const abortOpts = markStreamAbortedMock.mock.calls[0]?.[3] as {
+      streamContent?: { contentChunks?: string[] }
+      streamProgress?: { chunksProcessed?: number }
+      responseBody?: { streamContent?: unknown }
+    }
+    expect(abortOpts.streamContent?.contentChunks).toEqual(['partial'])
+    expect(abortOpts.streamProgress?.chunksProcessed).toBeGreaterThan(0)
+    expect(abortOpts.responseBody?.streamContent).toEqual(abortOpts.streamContent)
   })
 
   it('remaps response model in stream events when mapping is enabled', async () => {

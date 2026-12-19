@@ -1,4 +1,6 @@
 import { and, eq, isNull } from '@xartifact/x-herald-db'
+import { routeRules } from '@xartifact/x-herald-db'
+import { evictAccessModelRouteRules } from '../route-rules/service'
 
 import type { Database } from '../../db/client'
 import { getDatabase } from '../../db/client'
@@ -129,12 +131,18 @@ export async function deleteAccessModel(
   }
 
   const database = db ?? getDatabase()
-  const [deleted] = await database
-    .update(accessModels)
-    .set({ deletedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(accessModels.id, id), eq(accessModels.workspaceId, workspaceId)))
-    .returning()
-  return deleted ?? null
+  const deleted = await database.transaction(async (tx) => {
+    const [row] = await tx
+      .update(accessModels)
+      .set({ deletedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(accessModels.id, id), eq(accessModels.workspaceId, workspaceId)))
+      .returning()
+    if (!row) return null
+    await tx.delete(routeRules).where(eq(routeRules.accessModelId, id))
+    return row
+  })
+  if (deleted) evictAccessModelRouteRules(id)
+  return deleted
 }
 
 export async function toggleAccessModel(

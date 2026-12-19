@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 
 import { rootLogger } from '../../lib'
+import { AppError } from '../../middleware/error'
 import { modelGroupRouter } from '../../gateway/services/model-group-router'
 import { testInstanceChat } from './instance-chat'
 import { getWorkspaceId } from '../workspaces/context'
@@ -223,6 +224,9 @@ modelGroupRoutes.put('/instances/:id', async (c) => {
     if (!updated) return c.json({ success: false, error: 'Model instance not found' }, 404)
     return c.json({ success: true, data: updated })
   } catch (error) {
+    if (error instanceof AppError) {
+      return c.json({ success: false, error: error.message, code: error.code }, 400)
+    }
     logger.warn({ err: error }, 'Failed to update model instance')
     return c.json(
       { success: false, error: error instanceof Error ? error.message : 'Unknown error' },

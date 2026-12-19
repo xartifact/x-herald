@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNull } from '@xartifact/x-herald-db'
 import type { Database, DbClient, Transaction } from '../../db/client'
 import { getDatabase } from '../../db/client'
 import rootLogger from '../../lib/logger'
+import { AppError } from '../../middleware/error'
 import { providers } from '@xartifact/x-herald-db'
 
 import { joinUrl } from '../../gateway/handlers/shared/join-url'
@@ -53,6 +54,7 @@ export async function fetchGroupIdsByInstanceIds(
       and(
         inArray(modelGroupMemberships.instanceId, instanceIds),
         eq(modelGroups.workspaceId, workspaceId),
+        isNull(modelGroups.deletedAt),
       ),
     )
   const map = new Map<string, { groupIds: string[]; groupPriorities: Record<string, number> }>()
@@ -202,7 +204,13 @@ export async function createInstance(
     const groups = await database
       .select({ id: modelGroups.id })
       .from(modelGroups)
-      .where(and(inArray(modelGroups.id, groupIds), eq(modelGroups.workspaceId, workspaceId)))
+      .where(
+        and(
+          inArray(modelGroups.id, groupIds),
+          eq(modelGroups.workspaceId, workspaceId),
+          isNull(modelGroups.deletedAt),
+        ),
+      )
     if (groups.length !== groupIds.length)
       return { error: 'One or more model groups not found' as const }
   }
@@ -300,6 +308,20 @@ export async function updateInstance(
             ? [data.groupId]
             : []
           : []
+      if (groupIds.length > 0) {
+        const groups = await tx
+          .select({ id: modelGroups.id })
+          .from(modelGroups)
+          .where(
+            and(
+              inArray(modelGroups.id, groupIds),
+              eq(modelGroups.workspaceId, workspaceId),
+              isNull(modelGroups.deletedAt),
+            ),
+          )
+        if (groups.length !== groupIds.length)
+          throw new AppError(400, 'One or more model groups not found', 'MODEL_GROUP_NOT_FOUND')
+      }
       await setInstanceGroups(id, groupIds, tx, workspaceId)
     }
 
@@ -310,18 +332,21 @@ export async function updateInstance(
 
 export async function deleteInstance(id: string, db?: Database) {
   const database = db ?? getDatabase()
-  const existing = await database
-    .select()
-    .from(modelInstances)
-    .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
-    .limit(1)
-  if (!existing[0] || existing[0].deletedAt) return null
-  const [deleted] = await database
-    .update(modelInstances)
-    .set({ deletedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
-    .returning()
-  return deleted ?? null
+  return database.transaction(async (tx) => {
+    const existing = await tx
+      .select()
+      .from(modelInstances)
+      .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
+      .limit(1)
+    if (!existing[0] || existing[0].deletedAt) return null
+    const [deleted] = await tx
+      .update(modelInstances)
+      .set({ deletedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
+      .returning()
+    await tx.delete(modelGroupMemberships).where(eq(modelGroupMemberships.instanceId, id))
+    return deleted ?? null
+  })
 }
 
 export async function setInstanceGroupsById(
@@ -344,7 +369,11 @@ export async function setInstanceGroupsById(
       .select({ id: modelGroups.id })
       .from(modelGroups)
       .where(
-        and(inArray(modelGroups.id, resolvedGroupIds), eq(modelGroups.workspaceId, workspaceId)),
+        and(
+          inArray(modelGroups.id, resolvedGroupIds),
+          eq(modelGroups.workspaceId, workspaceId),
+          isNull(modelGroups.deletedAt),
+        ),
       )
     if (groups.length !== resolvedGroupIds.length)
       return { error: 'One or more model groups not found' as const }
@@ -374,7 +403,13 @@ export async function assignInstance(
     const group = await database
       .select({ id: modelGroups.id })
       .from(modelGroups)
-      .where(and(eq(modelGroups.id, groupId), eq(modelGroups.workspaceId, workspaceId)))
+      .where(
+        and(
+          eq(modelGroups.id, groupId),
+          eq(modelGroups.workspaceId, workspaceId),
+          isNull(modelGroups.deletedAt),
+        ),
+      )
       .limit(1)
     if (group.length === 0) return { error: 'Model group not found' as const }
   }
@@ -596,18 +631,28 @@ export async function updateGroup(
 
 export async function deleteGroup(id: string, db?: Database, workspaceId = DEFAULT_WORKSPACE_ID) {
   const database = db ?? getDatabase()
-  const existing = await database
-    .select()
-    .from(modelGroups)
-    .where(and(eq(modelGroups.id, id), eq(modelGroups.workspaceId, workspaceId)))
-    .limit(1)
-  if (!existing[0] || existing[0].deletedAt) return null
-  const [deleted] = await database
-    .update(modelGroups)
-    .set({ deletedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(modelGroups.id, id), eq(modelGroups.workspaceId, workspaceId)))
-    .returning()
-  return deleted ?? null
+  return database.transaction(async (tx) => {
+    const existing = await tx
+      .select()
+      .from(modelGroups)
+      .where(
+        and(
+          eq(modelGroups.id, id),
+          eq(modelGroups.workspaceId, workspaceId),
+          isNull(modelGroups.deletedAt),
+        ),
+      )
+      .limit(1)
+    if (!existing[0]) return null
+    const now = new Date()
+    const [deleted] = await tx
+      .update(modelGroups)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(and(eq(modelGroups.id, id), eq(modelGroups.workspaceId, workspaceId)))
+      .returning()
+    await tx.delete(modelGroupMemberships).where(eq(modelGroupMemberships.groupId, id))
+    return deleted ?? null
+  })
 }
 
 export async function toggleGroup(id: string, db?: Database, workspaceId = DEFAULT_WORKSPACE_ID) {

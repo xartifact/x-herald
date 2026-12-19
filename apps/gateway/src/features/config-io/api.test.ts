@@ -374,6 +374,47 @@ describe('config-io API', () => {
       expect(workspaceResult.summary.virtualKeys.created).toBe(1)
     })
 
+    it('import does not reuse a soft-deleted group of the same name', async () => {
+      const groupName = uniqueName('import-dead-group')
+      const created = await authPost(ctx, '/api/model-groups', { name: groupName })
+      expect(created.status).toBe(201)
+      const createdBody = (await created.json()) as { data: { id: string } }
+      const removed = await ctx.app.request(`/api/model-groups/${createdBody.data.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${ctx.token}` },
+      })
+      expect(removed.status).toBe(200)
+
+      const res = await authPost(ctx, '/api/config/import', {
+        version: '2',
+        data: {
+          ...emptyExportData,
+          modelGroups: [
+            {
+              name: groupName,
+              aliases: [],
+              displayName: groupName,
+              description: null,
+              category: 'chat',
+              capabilities: { streaming: true },
+              supportedProtocols: ['openai'],
+              enabled: true,
+              metadata: null,
+            },
+          ],
+        },
+      })
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as {
+        success: boolean
+        summary: { modelGroups: { created: number; updated: number; errors: number } }
+      }
+      expect(body.success).toBe(false)
+      expect(body.summary.modelGroups.created).toBe(0)
+      expect(body.summary.modelGroups.updated).toBe(0)
+      expect(body.summary.modelGroups.errors).toBe(1)
+    })
+
     it('importing same config twice shows updated (not created)', async () => {
       const providerName = uniqueName('import-dup-provider')
       const importBody = {

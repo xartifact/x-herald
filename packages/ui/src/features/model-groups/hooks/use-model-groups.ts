@@ -126,6 +126,7 @@ export function useDeleteModelGroup() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: modelGroupKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: modelGroupKeys.instances() })
       toast.success('模型组删除成功')
     },
     onError: (error: Error) => {

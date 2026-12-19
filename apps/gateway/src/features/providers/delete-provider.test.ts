@@ -3,6 +3,7 @@ import {
   eq,
   MIGRATIONS_FOLDER,
   modelGroupMemberships,
+  modelGroups,
   modelInstances,
   providers,
   sql,
@@ -70,6 +71,18 @@ describe('provider deletion', () => {
       ok: false,
       code: 'NOT_FOUND',
     })
+  })
+
+  it('syncModels rejects a soft-deleted target group', async () => {
+    const a = await fixture()
+    const group = await createGroup({ name: crypto.randomUUID() })
+    await getDatabase()
+      .update(modelGroups)
+      .set({ deletedAt: new Date() })
+      .where(eq(modelGroups.id, group.id))
+    expect(
+      await syncModels(a.id, { models: [{ id: 'm-dead', name: 'm-dead' }], groupIds: [group.id] }),
+    ).toEqual({ ok: false, code: 'GROUP_NOT_FOUND' })
   })
 
   it('hides historical leftovers before migration and cleans them idempotently', async () => {

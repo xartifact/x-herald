@@ -1,6 +1,6 @@
 {
   "name": "@xartifact/x-herald-agent-extensions",
-  "version": "0.3.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Agent runtime extensions for x-herald. Single home for all agent runtimes (pi/omp today, openclaw/hermes next): the extension adapts internally via runtime detection — pi seeds eagerly + refreshModels hook, omp registers fetchDynamicModels with SQLite cache.",
   "keywords": [

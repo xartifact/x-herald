@@ -341,6 +341,34 @@ describe('model-groups API', () => {
     expect(body.data.groupIds).toContain(otherGroupId)
   })
 
+  it('PUT /api/model-groups/instances/:id rejects a soft-deleted group', async () => {
+    const groupRes = await authPost(ctx, '/api/model-groups', { name: uniqueName('Grp-Dead') })
+    const groupBody = await parseJson<{ id: string }>(groupRes)
+    const deletedGroupId = groupBody.body.data.id
+
+    const createRes = await authPost(ctx, '/api/model-groups/instances', {
+      providerId,
+      name: uniqueName('Inst-Dead'),
+      actualModelName: 'gpt-4o',
+    })
+    const createBody = await parseJson<{ id: string }>(createRes)
+    const id = createBody.body.data.id
+
+    const delRes = await authDelete(ctx, `/api/model-groups/${deletedGroupId}`)
+    expect(delRes.status).toBe(200)
+
+    const res = await authPut(ctx, `/api/model-groups/instances/${id}`, {
+      groupIds: [deletedGroupId],
+    })
+    const { status, body } = await parseJson<{ success: boolean }>(res)
+    expect(status).toBe(400)
+    expect(body.success).toBe(false)
+
+    const listRes = await authGet(ctx, '/api/model-groups/instances')
+    const listBody = await parseJson<ModelInstance[]>(listRes)
+    expect(listBody.body.data.find((item) => item.id === id)?.groupIds).toEqual([])
+  })
+
   it('DELETE /api/model-groups/instances/:id returns 200', async () => {
     const groupRes = await authPost(ctx, '/api/model-groups', { name: uniqueName('Grp-Del') })
     const groupBody = await parseJson<{ id: string }>(groupRes)
@@ -359,6 +387,13 @@ describe('model-groups API', () => {
     const { status, body } = await parseJson<unknown>(res)
     expect(status).toBe(200)
     expect(body.success).toBe(true)
+
+    const groupAfter = await authGet(ctx, `/api/model-groups/${groupId}`)
+    const detail = await parseJson<{ instances: Array<{ instance: { id: string } }> }>(groupAfter)
+    expect(detail.body.data.instances.some((entry) => entry.instance.id === id)).toBe(false)
+    const listRes = await authGet(ctx, '/api/model-groups/instances')
+    const listBody = await parseJson<ModelInstance[]>(listRes)
+    expect(listBody.body.data.some((item) => item.id === id)).toBe(false)
   })
 
   it('PUT /api/model-groups/:id returns 200', async () => {
@@ -382,6 +417,31 @@ describe('model-groups API', () => {
     const { status, body } = await parseJson<unknown>(res)
     expect(status).toBe(200)
     expect(body.success).toBe(true)
+  })
+
+  it('DELETE /api/model-groups/:id removes instance memberships so instance lists no stale groupIds', async () => {
+    const groupRes = await authPost(ctx, '/api/model-groups', { name: uniqueName('Grp-Stale') })
+    const groupBody = await parseJson<{ id: string }>(groupRes)
+    const groupId = groupBody.body.data.id
+
+    const instRes = await authPost(ctx, '/api/model-groups/instances', {
+      providerId,
+      name: uniqueName('Inst-Stale'),
+      actualModelName: 'gpt-4o',
+      groupId,
+    })
+    const instBody = await parseJson<{ id: string }>(instRes)
+    const instanceId = instBody.body.data.id
+
+    const delRes = await authDelete(ctx, `/api/model-groups/${groupId}`)
+    const delBody = await parseJson<unknown>(delRes)
+    expect(delBody.status).toBe(200)
+
+    const listRes = await authGet(ctx, '/api/model-groups/instances')
+    const { body } = await parseJson<ModelInstance[]>(listRes)
+    const inst = body.data.find((item) => item.id === instanceId)
+    expect(inst).toBeDefined()
+    expect(inst?.groupIds).not.toContain(groupId)
   })
 
   it('GET /api/model-groups/:id nonexistent returns 404', async () => {

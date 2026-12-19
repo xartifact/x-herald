@@ -1,4 +1,4 @@
-import { and, eq, inArray } from '@xartifact/x-herald-db'
+import { and, eq, inArray, isNull } from '@xartifact/x-herald-db'
 import {
   normalizeModelCapabilities,
   type CircuitBreakerConfig,
@@ -96,7 +96,13 @@ export async function importConfig(
       const existing = await db
         .select({ id: modelGroups.id })
         .from(modelGroups)
-        .where(and(eq(modelGroups.name, g.name), eq(modelGroups.workspaceId, workspaceId)))
+        .where(
+          and(
+            eq(modelGroups.name, g.name),
+            eq(modelGroups.workspaceId, workspaceId),
+            isNull(modelGroups.deletedAt),
+          ),
+        )
         .limit(1)
       if (existing.length > 0) {
         await db
@@ -345,6 +351,7 @@ export async function importConfig(
           .where(
             and(
               eq(modelGroups.workspaceId, workspaceId),
+              isNull(modelGroups.deletedAt),
               inArray(modelGroups.id, resolvedGroupIds),
             ),
           )

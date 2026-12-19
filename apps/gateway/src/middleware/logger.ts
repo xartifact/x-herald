@@ -14,7 +14,7 @@ export const requestLogger: MiddlewareHandler = async (c, next) => {
   c.set('requestId', requestId)
 
   const traceId =
-    path.startsWith('/api/v1/') || path.endsWith('/chat/completions')
+    path.startsWith('/api/v1/') || path.startsWith('/v1/') || path.endsWith('/chat/completions')
       ? crypto.randomUUID()
       : undefined
   if (traceId) c.set('heraldRequestId', traceId)

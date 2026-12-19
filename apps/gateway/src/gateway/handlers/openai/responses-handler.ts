@@ -11,6 +11,7 @@ import { resolveSessionIdentity } from '../../services/session-identity'
 import { identifyClient, resolveClientIp } from '../../services/client-identifier'
 import { handleGatewayError, type RoutingContext } from '../../services/error-handler'
 import { shouldFilterHeader } from '../../services/headers'
+import { buildHeaders } from '../../transformer/shared/parameter-transformer'
 import { logRequest, logStartAsync, type LogRequestParams } from '../../services/log-service'
 import type { ModelMappingResult } from '../../services/model-mapping'
 import {
@@ -58,6 +59,7 @@ export function buildProviderRequest(opts: {
   provider: typeof providers.$inferSelect
   clientRequestHeaders: Record<string, string>
   providerUrl: string
+  requestId?: string
 }): ProviderRequest {
   const { responsesBody, instance, provider, clientRequestHeaders, providerUrl } = opts
   const filtered = Object.fromEntries(
@@ -68,11 +70,25 @@ export function buildProviderRequest(opts: {
     ...responsesBody,
     model: instance.actualModelName,
   }
+
+  // Responses 路径与 chat/messages 对齐：允许实例级 customHeaders 去覆盖/补齐
+  // 上游头（如按供应商需要注入额外头）。缺失时保持透传行为。
+  let providerRequestHeaders: Record<string, string> = {
+    ...filtered,
+    authorization: `Bearer ${provider.apiKey}`,
+  }
+  const customHeaders = instance.config?.customHeaders
+  if (customHeaders && Object.keys(customHeaders).length > 0) {
+    providerRequestHeaders = buildHeaders(providerRequestHeaders, customHeaders, {
+      requestId: opts.requestId ?? '',
+    })
+  }
+
   return {
     transformedBody,
     targetUrl: joinUrl(providerUrl, '/responses'),
     requestBody: JSON.stringify(transformedBody),
-    providerRequestHeaders: { ...filtered, authorization: `Bearer ${provider.apiKey}` },
+    providerRequestHeaders,
   }
 }
 
@@ -299,6 +315,7 @@ export async function handleResponsesAPI(
       provider,
       clientRequestHeaders,
       providerUrl,
+      requestId,
     })
     providerRequestHeaders = providerReq.providerRequestHeaders
     transformedBody = providerReq.transformedBody

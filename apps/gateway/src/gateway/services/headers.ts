@@ -45,6 +45,15 @@ export const PROVIDER_FILTERED_HEADERS = new Set([
   'x-request-id',
   'x-herald-request-id',
   'x-herald-test-key',
+  // Codex CLI 私有契约头：官方 OpenAI Platform 会按 originator=codex_* 识别
+  // BYOK 并返回 400 codex_byok_restricted_by_api_credit_promo，x-codex-* /
+  // x-openai-internal-* / session-id / thread-id 也不是公开 API。这里统一过滤，
+  // 保持对上游「像普通 OpenAI SDK 一样」的请求形状。
+  'originator',
+  'chatgpt-account-id',
+  'session-id',
+  'thread-id',
+  'x-client-request-id',
 ])
 
 /**
@@ -59,6 +68,11 @@ export function shouldFilterHeader(headerName: string): boolean {
 
   // 前缀匹配：x-stainless-* 变体（如 x-stainless-retry-count）
   if (lower.startsWith('x-stainless-')) return true
+
+  // 前缀匹配：Codex 私有头（x-codex-* / x-openai-internal-*）每次请求都带，
+  // 且随 Codex 版本新增变体；按前缀统一过滤，避免再逐个追版本。
+  if (lower.startsWith('x-codex-')) return true
+  if (lower.startsWith('x-openai-internal-')) return true
 
   return false
 }

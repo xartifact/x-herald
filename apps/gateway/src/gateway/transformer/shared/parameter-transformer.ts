@@ -284,7 +284,7 @@ function removeValueByPath(obj: Record<string, unknown>, path: string): void {
 export function buildHeaders(
   baseHeaders: Record<string, string>,
   customHeaders: InstanceConfig['customHeaders'],
-  ctx: TransformerContext,
+  ctx: Pick<TransformerContext, 'requestId'>,
 ): Record<string, string> {
   const headers = { ...baseHeaders }
 

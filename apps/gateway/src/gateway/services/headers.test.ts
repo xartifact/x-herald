@@ -112,4 +112,33 @@ describe('shouldFilterHeader', () => {
   it('exports PROVIDER_FILTERED_HEADERS as a Set', () => {
     expect(PROVIDER_FILTERED_HEADERS).toBeInstanceOf(Set)
   })
+
+  // Codex CLI headers must never reach upstreams: originator=codex_* makes
+  // OpenAI reject BYOK requests, and the rest are private client contracts.
+  it('filters Codex originator header', () => {
+    expect(shouldFilterHeader('originator')).toBe(true)
+  })
+
+  it('filters chatgpt-account-id header', () => {
+    expect(shouldFilterHeader('chatgpt-account-id')).toBe(true)
+  })
+
+  it('filters session-id and thread-id headers', () => {
+    expect(shouldFilterHeader('session-id')).toBe(true)
+    expect(shouldFilterHeader('thread-id')).toBe(true)
+  })
+
+  it('filters x-codex-* headers by prefix', () => {
+    expect(shouldFilterHeader('x-codex-turn-metadata')).toBe(true)
+    expect(shouldFilterHeader('x-codex-beta-features')).toBe(true)
+  })
+
+  it('filters x-openai-internal-* headers by prefix', () => {
+    expect(shouldFilterHeader('x-openai-internal-codex-responses-lite')).toBe(true)
+  })
+
+  it('does not filter ordinary SDK headers', () => {
+    expect(shouldFilterHeader('x-herald-client-name')).toBe(false)
+    expect(shouldFilterHeader('anthropic-version')).toBe(false)
+  })
 })

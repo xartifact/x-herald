@@ -160,6 +160,10 @@ export async function createEngine(options: CreateEngineOptions = {}): Promise<E
   // Gateway API v1 (Anthropic/OpenAI compatible)
   const { default: gatewayRoutes } = await import('./gateway/api')
   app.route('/api/v1', gatewayRoutes)
+  // 兼容官方 OpenAI SDK 口径：客户端把 base_url 写成 https://host/v1 时，
+  // SDK 拼出 /v1/responses、/v1/chat/completions、/v1/models。把同一套路由
+  // 再挂到 /v1 上，等价于 api.openai.com/v1，客户端只需换 base_url 与 key。
+  app.route('/v1', gatewayRoutes)
 
   // 7. Mount management API routes (if enabled)
   if (options.mountAdminAPI) {

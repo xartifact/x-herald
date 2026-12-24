@@ -65,10 +65,31 @@ x-herald providers models <providerId>
 | 401 `Missing or invalid authorization header`  | `auth whoami`                       | `auth login` 重新取 token                                      |
 | 400 `Protocol 'x' not configured for provider` | `providers get <id>` 的 `protocols` | 启用对应协议或改实例 `protocol`                                |
 | 400 能力类报错                                 | 实例 `modelType` + 三层能力         | 修正 `model-type` 或去掉不适用的覆盖                           |
+| 400 `reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh` | `groups instances` 找该供应商启用实例 | 实例 `config.parameterTransforms` 把 `reasoning.effort` 的 `medium→high`（`minimal→low`、`max/ultra→xhigh`），`logs` 验证 200 |
 | 全部候选失败                                   | `traces get` 的 `rejections`        | 按 rejection 原因修（熔断优先 `cb reset`）                     |
 | 熔断持续打开                                   | `cb states` / `cb stats`            | `cb reset <instanceId>` 后观察是否立刻重新打开（说明上游仍坏） |
 | 上游 429/5xx 大面积                            | `logs stats-providers`              | 临时提高权重到健康实例，或降级到备用组                         |
 | 日志表膨胀                                     | `logs stats-storage`                | 确认保留期后 `logs cleanup --retention-days N`                 |
+
+## 4.1 实例级参数改写（`parameterTransforms`）
+
+上游 chat template 拒收客户端字段时（典型：llama.cpp 只支持 `low/high/xhigh`，客户端默认发 `medium`），
+不用改上游，也不用改网关全局，按实例写 `config.parameterTransforms`：
+
+```bash
+# 读旧 config（instances update 是整对象替换，必须先合并）
+OLD=$(x-herald groups instances | jq -c '.[] | select(.id=="<instanceId>") | .config // {}')
+NEW=$(jq -c '. + {"parameterTransforms":[{"when":{"paramName":"reasoning.effort","operator":"eq","value":"medium"},"action":{"type":"add","targetParam":"reasoning.effort","value":"high"}}]}' <<<"$OLD")
+x-herald instances update <instanceId> --config "$NEW"
+```
+
+- 条件字段是标准请求路径 `reasoning.effort`（线上字段 `reasoning_effort` 经 ingress 归一）；
+  `operator`: `eq|ne|exists|not_exists`；`action.type`: `add|remove|rename|transform`。
+- `parameterTransforms` 在 egress 适配 `adaptOpenAIRequest` 执行；若开了 `GATEWAY_SAME_PROTOCOL_PASSTHROUGH`，
+  同协议请求原样透传，规则不生效（生产默认未开）。
+- 故障范围按供应商圈定：`x-herald groups instances | jq '.[] | select(.provider.name=="<provider>" and .enabled)'`，
+  命中的启用实例逐个写；改前先 `x-herald config export > before.json`。
+- 这类实例配置修复的完整说明见 `model-instance-config` 技能。
 
 ## 5. 需要 AI 辅助时
 

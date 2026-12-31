@@ -2,6 +2,7 @@ export interface ExportedProvider {
   name: string
   apiKey: string | null
   protocols: unknown
+  capabilityDefaults?: unknown
   enabled: boolean
 }
 
@@ -20,6 +21,8 @@ export interface ExportedModelGroup {
 export interface ExportedModelInstance {
   name: string
   actualModelName: string
+  modelType?: string
+  protocol?: string | null
   description: string | null
   providerName: string
   groupNames: string[]

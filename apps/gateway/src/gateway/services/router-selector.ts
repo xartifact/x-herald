@@ -5,11 +5,13 @@ import {
 } from '../../features/metrics/services/instance-perf-cache'
 import type { ModelGroup, ModelInstance } from '@xartifact/x-herald-db'
 import { providers } from '@xartifact/x-herald-db'
-import type {
-  RouteCondition,
-  StandardRequest,
-  IntentTraceInfo,
-  RoutingStrategy,
+import {
+  isCapabilityApplicable,
+  resolveCapabilities,
+  type RouteCondition,
+  type StandardRequest,
+  type IntentTraceInfo,
+  type RoutingStrategy,
 } from '@xartifact/x-herald-shared'
 
 import { circuitBreakerRegistry } from './circuit-breaker'
@@ -264,17 +266,26 @@ export async function filterCandidates(
         rejections.push({ instanceName: instance.name, reason: 'instance status is down' })
         return false
       }
-      const capabilities = { ...group.capabilities, ...instance.config?.capabilityOverrides }
+      // 三层覆盖（供应商 < 模型组 < 实例，逐字段）并按模型类型过滤。
+      // 拒绝条件：显式 false，或该能力不适用于实例的模型类型（如 embedding 不能流式 / 调工具）。
+      // 适用但未设置 = 不覆盖，不拦截请求（透明代理）。
+      const { values: capabilities } = resolveCapabilities(instance.modelType, {
+        provider: provider.capabilityDefaults,
+        group: group.capabilities,
+        instance: instance.config?.capabilityOverrides,
+      })
+      const unsupported = (key: 'streaming' | 'functionCalling' | 'vision') =>
+        capabilities[key] === false || !isCapabilityApplicable(instance.modelType, key)
       // A pinned admin probe measures support independently of the catalog declaration.
-      if (!context.testInstanceId && context.streaming && !capabilities.streaming) {
+      if (!context.testInstanceId && context.streaming && unsupported('streaming')) {
         rejections.push({ instanceName: instance.name, reason: 'streaming not supported' })
         return false
       }
-      if (!context.testInstanceId && context.hasTools && !capabilities.functionCalling) {
+      if (!context.testInstanceId && context.hasTools && unsupported('functionCalling')) {
         rejections.push({ instanceName: instance.name, reason: 'function calling not supported' })
         return false
       }
-      if (!context.testInstanceId && context.hasVision && !capabilities.vision) {
+      if (!context.testInstanceId && context.hasVision && unsupported('vision')) {
         rejections.push({ instanceName: instance.name, reason: 'vision not supported' })
         return false
       }

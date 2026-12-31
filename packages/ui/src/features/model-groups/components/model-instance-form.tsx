@@ -97,7 +97,7 @@ export function ModelInstanceForm({
 
                 <TabsContent value="cost-cap" className="space-y-4">
                   <InstanceCostFields form={form} />
-                  <InstanceCapabilitiesFields form={form} />
+                  <InstanceCapabilitiesFields form={form} providers={providers} groups={groups} />
                 </TabsContent>
 
                 <TabsContent value="advanced" className="space-y-4">

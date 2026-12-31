@@ -18,6 +18,7 @@ const defaultValues: ProviderFormData = {
   name: '',
   apiKey: '',
   enabled: true,
+  capabilityDefaults: {},
   protocols: {
     openai: { enabled: true, baseUrl: 'https://api.openai.com/v1' },
     anthropic: { enabled: false, baseUrl: '' },

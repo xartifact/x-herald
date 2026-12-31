@@ -7,11 +7,8 @@ import { ROUTING_STRATEGIES } from './routing-config-fields'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../shared/components/ui/tabs'
 
 import { ModelInstanceTable } from './model-instance-table'
-import {
-  normalizeModelCapabilities,
-  type ModelGroup,
-  type ModelInstance,
-} from '@xartifact/x-herald-shared'
+import { CAPABILITY_DEFINITIONS } from '@xartifact/x-herald-shared'
+import type { ModelGroup, ModelInstance } from '@xartifact/x-herald-shared'
 
 interface ModelGroupCardProps {
   group: ModelGroup
@@ -42,9 +39,12 @@ export function ModelGroupCard({
   onDetachInstance,
   getProviderName,
 }: ModelGroupCardProps) {
-  // Stored capabilities are sparse by design (CLI/import may send only the
-  // flags they care about); dereferencing them raw crashed the whole page.
-  const capabilities = normalizeModelCapabilities(group.capabilities)
+  const setBooleans = CAPABILITY_DEFINITIONS.flatMap((def) => {
+    const value = group.capabilities?.[def.key]
+    return def.kind === 'boolean' && typeof value === 'boolean' ? [[def, value] as const] : []
+  })
+  const contextWindow = group.capabilities?.contextWindow
+  const maxTokens = group.capabilities?.maxTokens
   return (
     <Card className="border-0 shadow-none rounded-none">
       <CardHeader className="pb-3">
@@ -111,22 +111,31 @@ export function ModelGroupCard({
                   )?.description
                 }
               </p>
-              <div className="flex flex-wrap gap-2">
-                {Object.entries({
-                  流式输出: capabilities.streaming,
-                  工具调用: capabilities.functionCalling,
-                  视觉: capabilities.vision,
-                  'JSON 模式': capabilities.jsonMode,
-                }).map(([label, enabled]) => (
-                  <Badge key={label} variant={enabled ? 'secondary' : 'outline'}>
-                    {label} · {enabled ? '支持' : '未开启'}
-                  </Badge>
-                ))}
-              </div>
-              <p className="text-sm">
-                上下文窗口 {capabilities.contextWindow.toLocaleString()} · 最大输出{' '}
-                {capabilities.maxTokens.toLocaleString()}
-              </p>
+              {setBooleans.length === 0 && !contextWindow && !maxTokens ? (
+                <p className="text-sm text-muted-foreground">未设置（继承供应商）</p>
+              ) : (
+                <>
+                  {setBooleans.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {setBooleans.map(([def, enabled]) => (
+                        <Badge key={def.key} variant={enabled ? 'secondary' : 'outline'}>
+                          {def.labelZh} · {enabled ? '启用' : '禁用'}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                  {(contextWindow || maxTokens) && (
+                    <p className="text-sm">
+                      {[
+                        contextWindow && `上下文窗口 ${contextWindow.toLocaleString()}`,
+                        maxTokens && `最大输出 ${maxTokens.toLocaleString()}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </>
+              )}
               <Button variant="outline" onClick={onEdit}>
                 编辑组配置
               </Button>

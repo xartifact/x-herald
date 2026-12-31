@@ -115,7 +115,7 @@ export async function handleEmbeddingRequest(
         const { instance, provider, group, decision, mapping } = routeResult
         const isLastCandidate = i === embeddingCandidates.length - 1
 
-        const targetProtocol = getProviderProtocol(incomingProtocol, provider)
+        const targetProtocol = getProviderProtocol(incomingProtocol, provider, instance.protocol)
         // 协议不匹配即拒绝：网关不替客户端更换协议（透明代理原则）。
         if (!targetProtocol) {
           const supported = listEnabledProtocols(provider)
@@ -131,6 +131,7 @@ export async function handleEmbeddingRequest(
             400,
           )
         }
+
         const providerUrl = getProviderUrl(provider, targetProtocol)
         if (!providerUrl) {
           if (!isLastCandidate) continue

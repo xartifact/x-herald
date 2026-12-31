@@ -13,6 +13,7 @@ function provider(overrides: Partial<Provider> = {}): Provider {
     name: 'OpenAI',
     apiKey: null,
     protocols: {},
+    capabilityDefaults: {},
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

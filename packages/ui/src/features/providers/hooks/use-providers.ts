@@ -9,6 +9,7 @@ import { get, post, put, del, patch } from '../../../shared/lib/api-client'
 import { modelGroupKeys } from '../../model-groups/hooks/use-model-groups'
 
 import type {
+  CapabilityValues,
   InstanceCost,
   ModelInstance,
   Provider,
@@ -57,6 +58,7 @@ export function useCreateProvider() {
       name: string
       apiKey?: string
       protocols: ProtocolsConfig
+      capabilityDefaults?: CapabilityValues
       enabled?: boolean
     }) => post<Provider>('/api/providers', data),
     onSuccess: () => {

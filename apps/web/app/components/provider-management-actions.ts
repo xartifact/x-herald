@@ -1,6 +1,11 @@
 import { useCallback } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
-import { useCreateProvider, useDeleteProvider, useUpdateProvider } from '@xartifact/x-herald-ui'
+import {
+  compactCapabilities,
+  useCreateProvider,
+  useDeleteProvider,
+  useUpdateProvider,
+} from '@xartifact/x-herald-ui'
 import type { ProviderFormData } from '@xartifact/x-herald-ui'
 import type { Provider } from '@xartifact/x-herald-shared'
 
@@ -8,6 +13,7 @@ const defaultValues: ProviderFormData = {
   name: '',
   apiKey: '',
   enabled: true,
+  capabilityDefaults: {},
   protocols: {
     openai: { enabled: true, baseUrl: 'https://api.openai.com/v1' },
     anthropic: { enabled: false, baseUrl: '' },
@@ -21,6 +27,7 @@ function providerToForm(provider: Provider): ProviderFormData {
     name: provider.name,
     apiKey: '',
     enabled: provider.enabled,
+    capabilityDefaults: provider.capabilityDefaults ?? {},
     protocols: {
       openai: {
         enabled: !!provider.protocols.openai?.enabled,
@@ -58,7 +65,13 @@ function buildProviderPayload(data: ProviderFormData, current?: Provider) {
       }
     }
   }
-  return { name: data.name, apiKey: data.apiKey || undefined, protocols, enabled: data.enabled }
+  return {
+    name: data.name,
+    apiKey: data.apiKey || undefined,
+    protocols,
+    capabilityDefaults: compactCapabilities(data.capabilityDefaults),
+    enabled: data.enabled,
+  }
 }
 
 export interface ProviderActionsOptions {

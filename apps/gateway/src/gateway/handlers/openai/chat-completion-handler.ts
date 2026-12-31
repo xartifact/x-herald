@@ -165,7 +165,7 @@ export async function handleOpenAIChatCompletion(
           'Model routed via group',
         )
 
-        const targetProtocol = getProviderProtocol(incomingProtocol, provider)
+        const targetProtocol = getProviderProtocol(incomingProtocol, provider, instance.protocol)
         // 协议不匹配即拒绝：网关不替客户端更换协议（透明代理原则）。
         if (!targetProtocol) {
           const supported = listEnabledProtocols(provider)
@@ -181,6 +181,7 @@ export async function handleOpenAIChatCompletion(
             400,
           )
         }
+
         const providerUrl = getProviderUrl(provider, targetProtocol)
         const isPassthroughEnabled =
           config.sameProtocolPassthrough.enabled &&

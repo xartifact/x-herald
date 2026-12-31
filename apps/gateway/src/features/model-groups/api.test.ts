@@ -111,6 +111,129 @@ describe('model-groups API', () => {
     expect(cleared.body.data.costPer1kTokens).toBeNull()
   })
 
+  it('defaults modelType to text_generation with no bound protocol', async () => {
+    const res = await authPost(ctx, '/api/model-groups/instances', {
+      providerId,
+      name: uniqueName('default-type'),
+      actualModelName: 'model',
+    })
+    const { status, body } = await parseJson<{ modelType: string; protocol: string | null }>(res)
+    expect(status).toBe(201)
+    expect(body.data.modelType).toBe('text_generation')
+    expect(body.data.protocol).toBeNull()
+  })
+
+  it('stores modelType and a provider-enabled protocol; PUT can change and clear it', async () => {
+    const created = await parseJson<{ id: string; modelType: string; protocol: string }>(
+      await authPost(ctx, '/api/model-groups/instances', {
+        providerId,
+        name: uniqueName('typed'),
+        actualModelName: 'image-model',
+        modelType: 'image_generation',
+        protocol: 'openai',
+      }),
+    )
+    expect(created.status).toBe(201)
+    expect(created.body.data.modelType).toBe('image_generation')
+    expect(created.body.data.protocol).toBe('openai')
+
+    const path = `/api/model-groups/instances/${created.body.data.id}`
+    const updated = await parseJson<{ modelType: string; protocol: string | null }>(
+      await authPut(ctx, path, { modelType: 'video_generation', protocol: null }),
+    )
+    expect(updated.status).toBe(200)
+    expect(updated.body.data.modelType).toBe('video_generation')
+    expect(updated.body.data.protocol).toBeNull()
+  })
+
+  it('rejects unknown model type, unknown protocol, and protocol not enabled on provider', async () => {
+    const base = { providerId, name: uniqueName('bad'), actualModelName: 'model' }
+    for (const extra of [
+      { modelType: 'nonsense' },
+      { protocol: 'carrier-pigeon' },
+      { protocol: 'anthropic' }, // provider only enables openai
+    ]) {
+      const res = await authPost(ctx, '/api/model-groups/instances', { ...base, ...extra })
+      expect(res.status).toBe(400)
+    }
+  })
+
+  it('rejects switching an existing instance to a protocol its provider does not enable', async () => {
+    const created = await parseJson<{ id: string }>(
+      await authPost(ctx, '/api/model-groups/instances', {
+        providerId,
+        name: uniqueName('switch'),
+        actualModelName: 'model',
+      }),
+    )
+    const res = await authPut(ctx, `/api/model-groups/instances/${created.body.data.id}`, {
+      protocol: 'anthropic',
+    })
+    expect(res.status).toBe(400)
+  })
+
+  it('rejects group capabilities that do not apply to the category, and wrongly typed ones', async () => {
+    const sysOne = await authPost(ctx, '/api/model-groups', {
+      name: uniqueName('cap-group'),
+      category: 'system_one',
+      capabilities: { streaming: true },
+    })
+    expect(sysOne.status).toBe(400)
+    const wrongType = await authPost(ctx, '/api/model-groups', {
+      name: uniqueName('cap-group'),
+      capabilities: { vision: 'yes' },
+    })
+    expect(wrongType.status).toBe(400)
+
+    const ok = await parseJson<{ id: string }>(
+      await authPost(ctx, '/api/model-groups', {
+        name: uniqueName('cap-group'),
+        category: 'system_one',
+        capabilities: { contextWindow: 8000 },
+      }),
+    )
+    expect(ok.status).toBe(201)
+    // 更新时用库内既有类别校验
+    const bad = await authPut(ctx, `/api/model-groups/${ok.body.data.id}`, {
+      capabilities: { vision: true },
+    })
+    expect(bad.status).toBe(400)
+  })
+
+  it('rejects instance capability overrides that do not apply to the model type', async () => {
+    const bad = await authPost(ctx, '/api/model-groups/instances', {
+      providerId,
+      name: uniqueName('emb'),
+      actualModelName: 'text-embedding',
+      modelType: 'embedding',
+      config: { capabilityOverrides: { streaming: true } },
+    })
+    expect(bad.status).toBe(400)
+
+    const created = await authPost(ctx, '/api/model-groups/instances', {
+      providerId,
+      name: uniqueName('emb'),
+      actualModelName: 'text-embedding',
+      modelType: 'embedding',
+      config: { capabilityOverrides: { contextWindow: 8192 } },
+    })
+    expect(created.status).toBe(201)
+
+    // 把已有覆盖的实例改成不支持该能力的类型 → 400（用合并后的值校验）
+    const text = await parseJson<{ id: string }>(
+      await authPost(ctx, '/api/model-groups/instances', {
+        providerId,
+        name: uniqueName('chat'),
+        actualModelName: 'chat',
+        config: { capabilityOverrides: { vision: true } },
+      }),
+    )
+    const retype = await authPut(ctx, `/api/model-groups/instances/${text.body.data.id}`, {
+      modelType: 'embedding',
+    })
+    expect(retype.status).toBe(400)
+  })
+
   it('GET /api/model-groups without auth returns 401', async () => {
     const res = await unauthGet(ctx, '/api/model-groups')
     expect(res.status).toBe(401)
@@ -135,15 +258,8 @@ describe('model-groups API', () => {
     expect(body.data.displayName).toBe(name)
     expect(body.data.category).toBe('chat')
 
-    const cap = body.data.capabilities
-    expect(typeof cap).toBe('object')
-    expect(cap).not.toBeNull()
-    expect(typeof cap.streaming).toBe('boolean')
-    expect(typeof cap.functionCalling).toBe('boolean')
-    expect(typeof cap.vision).toBe('boolean')
-    expect(typeof cap.jsonMode).toBe('boolean')
-    expect(typeof cap.maxTokens).toBe('number')
-    expect(typeof cap.contextWindow).toBe('number')
+    // 稀疏：新建模型组不写任何默认能力（= 不覆盖供应商层）
+    expect(body.data.capabilities).toEqual({})
 
     expect(Array.isArray(body.data.supportedProtocols)).toBe(true)
     expect(body.data.supportedProtocols).toContain('openai')
@@ -154,26 +270,17 @@ describe('model-groups API', () => {
     expect(isIsoString(body.data.updatedAt)).toBe(true)
   })
 
-  it('normalizes sparse capabilities on create so readers never see partial objects', async () => {
-    // The CLI documents capabilities as sparse (`{"streaming":true}`), and the
-    // control panel dereferences contextWindow/maxTokens directly.
+  it('stores sparse capabilities on create without inventing defaults', async () => {
     const res = await authPost(ctx, '/api/model-groups', {
       name: uniqueName('SparseCaps'),
       capabilities: { streaming: false },
     })
     const { status, body } = await parseJson<ModelGroup>(res)
     expect(status).toBe(201)
-
-    const cap = body.data.capabilities
-    expect(cap.streaming).toBe(false) // provided value wins
-    expect(cap.functionCalling).toBe(false)
-    expect(cap.vision).toBe(false)
-    expect(cap.jsonMode).toBe(false)
-    expect(cap.contextWindow).toBe(8192)
-    expect(cap.maxTokens).toBe(4096)
+    expect(body.data.capabilities).toEqual({ streaming: false })
   })
 
-  it('normalizes sparse capabilities on update', async () => {
+  it('stores sparse capabilities on update', async () => {
     const created = await authPost(ctx, '/api/model-groups', { name: uniqueName('UpdCaps') })
     const { body: createdBody } = await parseJson<ModelGroup>(created)
     const id = createdBody.data.id
@@ -183,10 +290,7 @@ describe('model-groups API', () => {
     })
     const { status, body } = await parseJson<ModelGroup>(res)
     expect(status).toBe(200)
-    expect(body.data.capabilities.vision).toBe(true)
-    expect(body.data.capabilities.contextWindow).toBe(128000)
-    expect(typeof body.data.capabilities.maxTokens).toBe('number')
-    expect(typeof body.data.capabilities.jsonMode).toBe('boolean')
+    expect(body.data.capabilities).toEqual({ vision: true, contextWindow: 128000 })
   })
 
   it('GET /api/model-groups/instances returns 200', async () => {

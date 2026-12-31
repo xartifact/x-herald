@@ -160,7 +160,7 @@ export async function handleAnthropicMessages(
           'Model routed via group',
         )
 
-        const targetProtocol = getProviderProtocol(incomingProtocol, provider)
+        const targetProtocol = getProviderProtocol(incomingProtocol, provider, instance.protocol)
         // 协议不匹配即拒绝：网关不替客户端更换协议（透明代理原则）。
         // 报错要指明供应商实际支持的协议，否则调用方只能盲试。
         if (!targetProtocol) {
@@ -178,6 +178,7 @@ export async function handleAnthropicMessages(
             400,
           )
         }
+
         const providerUrl = getProviderUrl(provider, targetProtocol)
         const isPassthroughEnabled =
           config.sameProtocolPassthrough.enabled &&

@@ -7,26 +7,7 @@
  * NOTE: Table definitions (modelGroups, modelInstances, etc.) moved to packages/db/src/schema/model-groups.ts
  */
 
-// 模型能力配置
-export interface ModelCapabilities {
-  // 基本能力
-  streaming: boolean
-  functionCalling: boolean
-  vision: boolean
-  jsonMode: boolean
-
-  // 参数限制
-  maxTokens: number
-  contextWindow: number
-
-  // 特殊能力
-  reasoning?: boolean
-  codeInterpreter?: boolean
-  webSearch?: boolean
-
-  // 其他自定义能力
-  [key: string]: unknown
-}
+export type { ModelCapabilities } from '@xartifact/x-herald-shared'
 
 export interface RoutingConfig {
   strategy:

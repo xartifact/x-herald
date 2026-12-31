@@ -1,3 +1,6 @@
+export * from './capabilities'
+export * from './model-types'
+
 export const PROVIDER_TYPES = {
   EXTERNAL: 'external',
   SYSTEM: 'system',

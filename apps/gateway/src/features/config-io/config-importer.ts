@@ -64,6 +64,9 @@ export async function importConfig(
           .set({
             apiKey: p.apiKey,
             protocols: p.protocols as never,
+            ...(p.capabilityDefaults !== undefined && {
+              capabilityDefaults: p.capabilityDefaults as never,
+            }),
             enabled: p.enabled,
             updatedAt: new Date(),
           })
@@ -77,6 +80,7 @@ export async function importConfig(
             name: p.name,
             apiKey: p.apiKey,
             protocols: p.protocols as never,
+            capabilityDefaults: (p.capabilityDefaults ?? {}) as never,
             enabled: p.enabled,
           })
           .returning({ id: providers.id })
@@ -313,6 +317,8 @@ export async function importConfig(
           .set({
             name: i.name,
             description: i.description,
+            modelType: i.modelType ?? undefined,
+            protocol: i.protocol ?? null,
             weight: i.weight,
             costPer1kTokens: i.costPer1kTokens as never,
             metadata: i.metadata as never,
@@ -328,6 +334,8 @@ export async function importConfig(
             providerId,
             name: i.name,
             actualModelName: i.actualModelName,
+            modelType: i.modelType ?? undefined,
+            protocol: i.protocol ?? null,
             description: i.description,
             config: i.config as never,
             weight: i.weight,

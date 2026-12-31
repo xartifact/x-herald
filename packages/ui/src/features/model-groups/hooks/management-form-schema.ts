@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { MODEL_GROUP_CATEGORIES } from '@xartifact/x-herald-shared'
+import {
+  INSTANCE_PROTOCOL_VALUES,
+  MODEL_GROUP_CATEGORIES,
+  MODEL_TYPE_VALUES,
+  capabilityValuesSchema,
+} from '@xartifact/x-herald-shared'
 import type { GroupFormData, InstanceFormData } from '@xartifact/x-herald-shared'
 
 const price = z.number().finite().nonnegative('价格不能为负数')
@@ -13,6 +18,8 @@ export const instanceFormSchema: z.ZodType<InstanceFormData, InstanceFormData> =
   providerId: z.string().min(1, '请选择供应商'),
   name: z.string().trim().min(1, '请输入实例名称'),
   actualModelName: z.string().trim().min(1, '请输入实际模型名称'),
+  modelType: z.enum(MODEL_TYPE_VALUES),
+  protocol: z.enum(INSTANCE_PROTOCOL_VALUES).nullable(),
   description: z.string(),
   weight: z.number().finite().nonnegative('权重不能为负数'),
   groupIds: z.array(z.string()).optional(),
@@ -33,16 +40,7 @@ export const groupFormSchema: z.ZodType<GroupFormData, GroupFormData> = z.object
   displayName: z.string().trim().min(1, '请输入显示名称'),
   description: z.string(),
   category: z.enum(MODEL_GROUP_CATEGORIES),
-  capabilities: z
-    .object({
-      streaming: z.boolean(),
-      functionCalling: z.boolean(),
-      vision: z.boolean(),
-      jsonMode: z.boolean(),
-      maxTokens: z.number().int().positive(),
-      contextWindow: z.number().int().positive(),
-    })
-    .passthrough(),
+  capabilities: capabilityValuesSchema.passthrough(),
   routingStrategy: z.enum([
     'round_robin',
     'weighted',

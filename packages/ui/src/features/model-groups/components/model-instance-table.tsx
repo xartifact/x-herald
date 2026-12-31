@@ -1,3 +1,4 @@
+import { MODEL_TYPES } from '@xartifact/x-herald-shared'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -130,6 +131,12 @@ function SortableRow({
         <code className="text-xs bg-muted px-1 py-0.5 rounded">{instance.actualModelName}</code>
       </TableCell>
       <TableCell>
+        <div className="text-xs">
+          {MODEL_TYPES.find((t) => t.value === instance.modelType)?.labelZh ?? instance.modelType}
+        </div>
+        <div className="text-xs text-muted-foreground">{instance.protocol ?? '自动'}</div>
+      </TableCell>
+      <TableCell>
         <StatusToggle enabled={instance.enabled} onToggle={() => onToggle(instance)} />
       </TableCell>
       <TableCell className="text-right">
@@ -209,6 +216,7 @@ export function ModelInstanceTable({
             <TableHead>实例名称</TableHead>
             <TableHead>供应商</TableHead>
             <TableHead>实际模型</TableHead>
+            <TableHead>类型 / 协议</TableHead>
             <TableHead>状态</TableHead>
             <TableHead className="text-right">操作</TableHead>
           </TableRow>

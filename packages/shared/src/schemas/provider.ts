@@ -40,9 +40,24 @@ const protocolConfigSchema = z
   })
   .optional()
 
+/** 稀疏能力覆盖：所有字段可选，缺省 = 不覆盖；布尔为布尔，数值为正整数。 */
+export const capabilityValuesSchema = z.object({
+  streaming: z.boolean().optional(),
+  functionCalling: z.boolean().optional(),
+  vision: z.boolean().optional(),
+  jsonMode: z.boolean().optional(),
+  reasoning: z.boolean().optional(),
+  codeInterpreter: z.boolean().optional(),
+  webSearch: z.boolean().optional(),
+  maxTokens: z.number().int().positive().optional(),
+  contextWindow: z.number().int().positive().optional(),
+})
+
 export const providerSchema = z.object({
   name: z.string().min(2, '名称至少需要 2 个字符'),
   apiKey: z.string().optional(),
+  /** 供应商级能力默认值（稀疏）：缺省字段 = 不覆盖 */
+  capabilityDefaults: capabilityValuesSchema.optional(),
   enabled: z.boolean(),
   protocols: z
     .object({

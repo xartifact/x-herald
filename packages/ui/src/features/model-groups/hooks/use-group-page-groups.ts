@@ -5,13 +5,41 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 
 import type { GroupFormData } from '@xartifact/x-herald-ui'
-import type { ModelGroup } from '@xartifact/x-herald-shared'
+import {
+  CAPABILITY_DEFINITIONS,
+  applicableCapabilityKeysForCategory,
+  type CapabilityKey,
+  type ModelCapabilities,
+  type ModelGroup,
+} from '@xartifact/x-herald-shared'
 import {
   useModelGroups,
   useCreateModelGroup,
   useUpdateModelGroup,
   useDeleteModelGroup,
 } from './use-model-groups'
+
+const CAPABILITY_KEYS: readonly string[] = CAPABILITY_DEFINITIONS.map((def) => def.key)
+
+/**
+ * 去掉不适用于该分类的能力字段与无效值；非能力的额外键（cost / headers /
+ * thinking_level_map 等）原样保留。
+ */
+function sanitizeGroupCapabilities(capabilities: ModelCapabilities, category: string) {
+  const applicable = applicableCapabilityKeysForCategory(category)
+  const result: ModelCapabilities = {}
+  for (const [key, value] of Object.entries(capabilities)) {
+    if (!CAPABILITY_KEYS.includes(key)) {
+      result[key] = value
+    } else if (
+      applicable.includes(key as CapabilityKey) &&
+      (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)))
+    ) {
+      result[key] = value
+    }
+  }
+  return result
+}
 
 export function useGroupPageGroups() {
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null)
@@ -35,14 +63,7 @@ export function useGroupPageGroups() {
       displayName: '',
       description: '',
       category: 'chat',
-      capabilities: {
-        streaming: true,
-        functionCalling: false,
-        vision: false,
-        jsonMode: false,
-        maxTokens: 4096,
-        contextWindow: 8192,
-      },
+      capabilities: {},
       routingStrategy: 'priority',
       fallbackEnabled: true,
     },
@@ -92,7 +113,7 @@ export function useGroupPageGroups() {
       displayName: data.displayName,
       description: data.description,
       category: data.category,
-      capabilities: data.capabilities,
+      capabilities: sanitizeGroupCapabilities(data.capabilities, data.category),
       routingConfig: {
         ...groups.find((group) => group.id === editingGroupId)?.routingConfig,
         strategy: data.routingStrategy,

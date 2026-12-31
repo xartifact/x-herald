@@ -70,10 +70,9 @@ modelGroupRoutes.get('/:id', async (c) => {
 modelGroupRoutes.post('/', async (c) => {
   try {
     const data = await c.req.json()
-    return c.json(
-      { success: true, data: await createGroup(data, undefined, getWorkspaceId(c)) },
-      201,
-    )
+    const result = await createGroup(data, undefined, getWorkspaceId(c))
+    if ('error' in result) return c.json({ success: false, error: result.error }, 400)
+    return c.json({ success: true, data: 'data' in result ? result.data : result }, 201)
   } catch (error) {
     logger.warn({ err: error }, 'Failed to create model group')
     return c.json(
@@ -85,14 +84,15 @@ modelGroupRoutes.post('/', async (c) => {
 
 modelGroupRoutes.put('/:id', async (c) => {
   try {
-    const updated = await updateGroup(
+    const result = await updateGroup(
       c.req.param('id'),
       await c.req.json(),
       undefined,
       getWorkspaceId(c),
     )
-    if (!updated) return c.json({ success: false, error: 'Model group not found' }, 404)
-    return c.json({ success: true, data: updated })
+    if (!result) return c.json({ success: false, error: 'Model group not found' }, 404)
+    if ('error' in result) return c.json({ success: false, error: result.error }, 400)
+    return c.json({ success: true, data: 'data' in result ? result.data : result })
   } catch (error) {
     logger.warn({ err: error }, 'Failed to update model group')
     return c.json(
@@ -201,7 +201,10 @@ modelGroupRoutes.delete('/groups/:groupId/instances/:instanceId', async (c) => {
 modelGroupRoutes.post('/instances', async (c) => {
   try {
     const result = await createInstance(await c.req.json(), undefined, getWorkspaceId(c))
-    if ('error' in result) return c.json({ success: false, error: result.error }, 404)
+    if ('error' in result) {
+      const status = 'status' in result ? result.status : 404
+      return c.json({ success: false, error: result.error }, status)
+    }
     return c.json({ success: true, data: result.data }, 201)
   } catch (error) {
     logger.warn({ err: error }, 'Failed to create model instance')
@@ -221,6 +224,12 @@ modelGroupRoutes.put('/instances/:id', async (c) => {
       getWorkspaceId(c),
     )
     if (!updated) return c.json({ success: false, error: 'Model instance not found' }, 404)
+    if ('error' in updated) {
+      return c.json(
+        { success: false, error: updated.error },
+        updated.error === 'Provider not found' ? 404 : 400,
+      )
+    }
     return c.json({ success: true, data: updated })
   } catch (error) {
     logger.warn({ err: error }, 'Failed to update model instance')

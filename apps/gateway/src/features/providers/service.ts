@@ -29,10 +29,26 @@ export const ProtocolsSchema = z
   .record(z.string(), ProtocolConfigSchema)
   .refine((p) => Object.keys(p).length > 0, { message: 'At least one protocol must be configured' })
 
+/** 稀疏能力：键缺省 = 不覆盖；未知键被剥离，类型错误直接 400。 */
+export const CapabilityValuesSchema = z
+  .object({
+    streaming: z.boolean(),
+    functionCalling: z.boolean(),
+    vision: z.boolean(),
+    jsonMode: z.boolean(),
+    reasoning: z.boolean(),
+    codeInterpreter: z.boolean(),
+    webSearch: z.boolean(),
+    maxTokens: z.number().finite().positive(),
+    contextWindow: z.number().finite().positive(),
+  })
+  .partial()
+
 export const CreateProviderSchema = z.object({
   name: z.string().min(1, 'name is required'),
   protocols: ProtocolsSchema,
   apiKey: z.string().optional().nullable(),
+  capabilityDefaults: CapabilityValuesSchema.optional(),
   enabled: z.boolean().default(true),
 })
 
@@ -40,6 +56,7 @@ export const UpdateProviderSchema = z.object({
   name: z.string().optional(),
   protocols: ProtocolsSchema.optional(),
   apiKey: z.string().optional().nullable(),
+  capabilityDefaults: CapabilityValuesSchema.optional(),
   enabled: z.boolean().optional(),
 })
 
@@ -125,6 +142,7 @@ export async function createProvider(data: CreateProviderCommand, db?: Database)
       // 归一失败时写 null，读取侧会自动回落到 protocols，不至于丢配置。
       capabilities: resolveProviderProtocol(protocols),
       apiKey: data.apiKey ?? null,
+      capabilityDefaults: data.capabilityDefaults ?? {},
       enabled: data.enabled,
     })
     .returning()
@@ -145,6 +163,9 @@ export async function updateProvider(id: string, data: UpdateProviderCommand, db
         capabilities: resolveProviderProtocol(data.protocols as ProtocolsConfig),
       }),
       ...(data.apiKey !== undefined && { apiKey: data.apiKey }),
+      ...(data.capabilityDefaults !== undefined && {
+        capabilityDefaults: data.capabilityDefaults,
+      }),
       ...(data.enabled !== undefined && { enabled: data.enabled }),
       updatedAt: new Date(),
     })

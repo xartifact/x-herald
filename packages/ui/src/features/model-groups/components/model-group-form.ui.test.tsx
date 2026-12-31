@@ -59,7 +59,7 @@ describe('ModelGroupForm', () => {
     expect(screen.getByText('模型组名称 *')).toBeInTheDocument()
     expect(screen.getByText('显示名称 *')).toBeInTheDocument()
     expect(screen.getByText('类别')).toBeInTheDocument()
-    expect(screen.getByText('能力配置')).toBeInTheDocument()
+    expect(screen.getByText('能力覆盖 / Capability Overrides')).toBeInTheDocument()
   })
 
   it('shows routing strategy selector', () => {

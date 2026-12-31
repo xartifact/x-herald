@@ -1,6 +1,10 @@
 import { pgTable, varchar, boolean, timestamp, text, uuid, jsonb } from 'drizzle-orm/pg-core'
 
-import type { ProtocolsConfig, ResolvedProviderProtocol } from '@xartifact/x-herald-shared'
+import type {
+  CapabilityValues,
+  ProtocolsConfig,
+  ResolvedProviderProtocol,
+} from '@xartifact/x-herald-shared'
 
 export const providers = pgTable('providers', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -14,6 +18,8 @@ export const providers = pgTable('providers', {
    * 回滚只需停止读这一列，不需要数据修复。
    */
   capabilities: jsonb('capabilities').$type<ResolvedProviderProtocol>(),
+  /** 供应商级能力默认值（稀疏）：能力三层覆盖中最低优先级的一层；{} = 不覆盖 */
+  capabilityDefaults: jsonb('capability_defaults').$type<CapabilityValues>().default({}).notNull(),
   enabled: boolean('enabled').default(true).notNull(),
   deletedAt: timestamp('deleted_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),

@@ -48,6 +48,47 @@ describe('providers API', () => {
     expect(Array.isArray(body.data)).toBe(true)
     expect(body.total).toBe(0)
   })
+  it('provider capabilityDefaults default to {} and round-trip as a sparse object', async () => {
+    const plain = await parseJson<{ id: string; capabilityDefaults: unknown }>(
+      await authPost(ctx, '/api/providers', { ...validProvider, name: uniqueName('caps-default') }),
+    )
+    expect(plain.status).toBe(201)
+    expect(plain.body.data.capabilityDefaults).toEqual({})
+
+    const path = `/api/providers/${plain.body.data.id}`
+    const set = await parseJson<{ capabilityDefaults: unknown }>(
+      await authPut(ctx, path, { capabilityDefaults: { vision: false, contextWindow: 32000 } }),
+    )
+    expect(set.status).toBe(200)
+    expect(set.body.data.capabilityDefaults).toEqual({ vision: false, contextWindow: 32000 })
+
+    // 未带 capabilities 的更新不得清空已有覆盖
+    const renamed = await parseJson<{ capabilityDefaults: unknown }>(
+      await authPut(ctx, path, { name: uniqueName('caps-renamed') }),
+    )
+    expect(renamed.body.data.capabilityDefaults).toEqual({ vision: false, contextWindow: 32000 })
+
+    // 整体替换 = 清除未出现的键
+    const cleared = await parseJson<{ capabilityDefaults: unknown }>(
+      await authPut(ctx, path, { capabilityDefaults: {} }),
+    )
+    expect(cleared.body.data.capabilityDefaults).toEqual({})
+  })
+
+  it('rejects wrongly-typed provider capabilityDefaults with 400', async () => {
+    for (const capabilityDefaults of [
+      { streaming: 'yes' },
+      { maxTokens: 0 },
+      { contextWindow: -1 },
+    ]) {
+      const res = await authPost(ctx, '/api/providers', {
+        ...validProvider,
+        name: uniqueName('caps-bad'),
+        capabilityDefaults,
+      })
+      expect(res.status).toBe(400)
+    }
+  })
 
   it('POST /api/providers with valid data returns 201 with deep field checks', async () => {
     const name = uniqueName('provider')

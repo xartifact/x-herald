@@ -67,6 +67,10 @@ export const modelInstances = pgTable('model_instances', {
   name: varchar('name', { length: 255 }).notNull(),
   actualModelName: varchar('actual_model_name', { length: 255 }).notNull(),
   description: text('description'),
+  /** 模型类型（文本生成 / 图像生成 / 裁决 …），取值见 shared MODEL_TYPES */
+  modelType: varchar('model_type', { length: 50 }).default('text_generation').notNull(),
+  /** 绑定的协议（openai / anthropic / gemini / jev）；NULL = 按客户端协议自动选择 */
+  protocol: varchar('protocol', { length: 20 }),
   config: jsonb('config').$type<InstanceConfig>(),
   weight: integer('weight').default(100).notNull(),
   costPer1kTokens: jsonb('cost_per_1k_tokens').$type<InstanceCost>(),

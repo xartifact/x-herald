@@ -61,6 +61,7 @@ function createTestProvider(overrides: Partial<ProviderSelect> = {}): ProviderSe
     name: 'Test Provider',
     apiKey: 'sk-test',
     protocols: { openai: { baseUrl: 'https://api.openai.com', enabled: true } },
+    capabilityDefaults: {},
     enabled: true,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -75,6 +76,8 @@ function createTestInstance(overrides: Partial<ModelInstance> = {}): ModelInstan
     name: 'Test Instance',
     actualModelName: 'gpt-4',
     description: null,
+    modelType: 'text_generation',
+    protocol: null,
     weight: 100,
     costPer1kTokens: null,
     healthCheckUrl: null,
@@ -249,6 +252,91 @@ describe('filterCandidates', () => {
       [{ instance, provider }],
       { ...defaultRoutingContext, hasVision: true },
       group,
+    )
+    expect(result.candidates).toHaveLength(1)
+  })
+
+  it('does not block when a capability is unset at every layer (transparent by default)', async () => {
+    const instance = createTestInstance()
+    const provider = createTestProvider()
+    const group = createTestGroup({ capabilities: {} })
+
+    const result = await filterCandidates(
+      [{ instance, provider }],
+      { ...defaultRoutingContext, streaming: true, hasTools: true, hasVision: true },
+      group,
+    )
+    expect(result.candidates).toHaveLength(1)
+  })
+
+  it('provider-level false blocks when group and instance do not override it', async () => {
+    const instance = createTestInstance()
+    const provider = createTestProvider({ capabilityDefaults: { vision: false } })
+    const group = createTestGroup({ capabilities: {} })
+
+    const result = await filterCandidates(
+      [{ instance, provider }],
+      { ...defaultRoutingContext, hasVision: true },
+      group,
+    )
+    expect(result.candidates).toHaveLength(0)
+    expect(result.rejections[0]?.reason).toBe('vision not supported')
+  })
+
+  it('group overrides provider, and instance overrides group (priority provider < group < instance)', async () => {
+    const provider = createTestProvider({ capabilityDefaults: { vision: false } })
+    const groupEnables = createTestGroup({ capabilities: { vision: true } })
+    const ctx = { ...defaultRoutingContext, hasVision: true }
+
+    const byGroup = await filterCandidates(
+      [{ instance: createTestInstance(), provider }],
+      ctx,
+      groupEnables,
+    )
+    expect(byGroup.candidates).toHaveLength(1)
+
+    const instanceDisables = createTestInstance({
+      config: { capabilityOverrides: { vision: false } },
+    })
+    const byInstance = await filterCandidates(
+      [{ instance: instanceDisables, provider }],
+      ctx,
+      groupEnables,
+    )
+    expect(byInstance.candidates).toHaveLength(0)
+  })
+
+  it('rejects streaming / tools / vision for model types that do not support them, even if a layer enables them', async () => {
+    const provider = createTestProvider({
+      capabilities: { streaming: true, functionCalling: true, vision: true },
+    })
+    const group = createTestGroup({ capabilities: { streaming: true } })
+
+    for (const [type, ctx] of [
+      ['embedding', { streaming: true }],
+      ['embedding', { hasTools: true }],
+      ['image_generation', { hasVision: true }],
+      ['adjudication', { streaming: true }],
+    ] as const) {
+      const result = await filterCandidates(
+        [{ instance: createTestInstance({ modelType: type }), provider }],
+        { ...defaultRoutingContext, ...ctx },
+        group,
+      )
+      expect(result.candidates).toHaveLength(0)
+    }
+  })
+
+  it('still routes a plain (non-streaming, no tools) request to an embedding instance', async () => {
+    const result = await filterCandidates(
+      [
+        {
+          instance: createTestInstance({ modelType: 'embedding' }),
+          provider: createTestProvider(),
+        },
+      ],
+      defaultRoutingContext,
+      createTestGroup({ capabilities: {} }),
     )
     expect(result.candidates).toHaveLength(1)
   })

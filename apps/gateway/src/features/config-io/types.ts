@@ -8,6 +8,7 @@ export interface ExportedProvider {
   name: string
   apiKey: string | null
   protocols: unknown
+  capabilityDefaults?: unknown
   enabled: boolean
 }
 
@@ -26,6 +27,8 @@ export interface ExportedModelGroup {
 export interface ExportedModelInstance {
   name: string
   actualModelName: string
+  modelType?: string
+  protocol?: string | null
   description: string | null
   /** 用于导入时解析 providerId */
   providerName: string

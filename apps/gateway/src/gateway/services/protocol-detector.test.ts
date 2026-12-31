@@ -189,6 +189,16 @@ describe('getProviderProtocol', () => {
   it('rejects when provider.protocols is undefined', () => {
     expect(getProviderProtocol('anthropic', { protocols: undefined })).toBeNull()
   })
+
+  it('instance-bound protocol wins over client protocol when provider enables it', () => {
+    const provider = { protocols: { openai: { enabled: true }, anthropic: { enabled: true } } }
+    expect(getProviderProtocol('openai', provider, 'anthropic')).toBe('anthropic')
+  })
+
+  it('ignores an instance-bound protocol the provider has not enabled', () => {
+    const provider = { protocols: { openai: { enabled: true } } }
+    expect(getProviderProtocol('openai', provider, 'anthropic')).toBe('openai')
+  })
 })
 
 // ---------------------------------------------------------------------------

@@ -49,21 +49,19 @@ describe('ModelGroupCard capabilities', () => {
   // used to crash the whole page on `undefined.toLocaleString()`.
   it('renders a group whose capabilities are an empty object', async () => {
     await renderSettingsTab(makeGroup({ capabilities: {} }))
-    expect(screen.getByText(/上下文窗口/)).toBeTruthy()
+    expect(screen.getByText('未设置（继承供应商）')).toBeTruthy()
   })
 
   it('renders a group whose capabilities only carry one boolean', async () => {
     await renderSettingsTab(makeGroup({ capabilities: { streaming: true } }))
-    expect(screen.getByText(/上下文窗口/)).toBeTruthy()
-    expect(screen.getByText(/流式输出 · 支持/)).toBeTruthy()
-    expect(screen.getByText(/视觉 · 未开启/)).toBeTruthy()
+    expect(screen.getByText(/流式输出 · 启用/)).toBeTruthy()
   })
 
   it('renders a group with no capabilities at all', async () => {
     await renderSettingsTab(
       makeGroup({ capabilities: null as unknown as ModelGroup['capabilities'] }),
     )
-    expect(screen.getByText(/上下文窗口/)).toBeTruthy()
+    expect(screen.getByText('未设置（继承供应商）')).toBeTruthy()
   })
 
   it('shows real values when capabilities are complete', async () => {

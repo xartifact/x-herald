@@ -15,11 +15,20 @@ import {
   type NewModelInstance,
 } from '@xartifact/x-herald-db'
 import {
-  normalizeModelCapabilities,
+  CAPABILITY_DEFINITIONS,
+  DEFAULT_MODEL_TYPE,
+  INSTANCE_PROTOCOL_VALUES,
+  MODEL_TYPE_VALUES,
+  applicableCapabilityKeys,
+  applicableCapabilityKeysForCategory,
+  validateCapabilityValues,
+  type CapabilityKey,
   type InstanceConfig,
   type InstanceCost,
+  type InstanceProtocol,
   type InstanceTestResult,
   type ModelCapabilities,
+  type ModelType,
   type RoutingConfig,
 } from '@xartifact/x-herald-shared'
 import { DEFAULT_WORKSPACE_ID } from '../workspaces/context'
@@ -164,10 +173,62 @@ export async function listGroups(db?: Database, workspaceId = DEFAULT_WORKSPACE_
     .orderBy(desc(modelGroups.createdAt))
 }
 
+/**
+ * 校验模型类型与绑定协议：类型必须是已知取值；协议（若设置）必须是已知协议，
+ * 且在所属供应商上已启用。返回错误信息，合法则返回 null。
+ */
+function validateTypeAndProtocol(
+  data: { modelType?: string; protocol?: string | null },
+  providerProtocols: unknown,
+): string | null {
+  if (
+    data.modelType !== undefined &&
+    !(MODEL_TYPE_VALUES as readonly string[]).includes(data.modelType)
+  ) {
+    return `Unknown model type: ${data.modelType}`
+  }
+  if (data.protocol === undefined || data.protocol === null) return null
+  if (!(INSTANCE_PROTOCOL_VALUES as readonly string[]).includes(data.protocol)) {
+    return `Unknown protocol: ${data.protocol}`
+  }
+  const configured = (providerProtocols ?? {}) as Record<string, { enabled?: boolean } | undefined>
+  if (!configured[data.protocol]?.enabled) {
+    return `Protocol '${data.protocol}' is not enabled on the provider`
+  }
+  return null
+}
+
+/** 返回不适用的能力键错误信息（均适用则 null）。 */
+function findInapplicableCapabilities(
+  allowed: readonly CapabilityKey[],
+  values: unknown,
+  scope: string,
+): string | null {
+  const present = values && typeof values === 'object' ? (values as Record<string, unknown>) : {}
+  const bad = CAPABILITY_DEFINITIONS.filter(
+    (d) => present[d.key] !== undefined && !allowed.includes(d.key),
+  ).map((d) => d.key)
+  return bad.length > 0 ? `Capabilities not applicable to ${scope}: ${bad.join(', ')}` : null
+}
+
+/** 实例级能力覆盖：值类型合法，且键适用于该模型类型。 */
+function validateInstanceCapabilityOverrides(modelType: string, overrides: unknown): string | null {
+  return (
+    validateCapabilityValues(overrides) ??
+    findInapplicableCapabilities(
+      applicableCapabilityKeys(modelType),
+      overrides,
+      `model type '${modelType}'`,
+    )
+  )
+}
+
 interface CreateInstanceData {
   providerId: string
   name: string
   actualModelName: string
+  modelType?: ModelType
+  protocol?: InstanceProtocol | null
   description?: string
   weight?: number
   costPer1kTokens?: InstanceCost | null
@@ -179,7 +240,7 @@ interface CreateInstanceData {
 // 事务持有共享锁，防止校验通过后供应商被并发删除。
 async function lockProvider(tx: Transaction, providerId: string) {
   const [provider] = await tx
-    .select({ id: providers.id })
+    .select({ id: providers.id, protocols: providers.protocols })
     .from(providers)
     .where(and(eq(providers.id, providerId), isNull(providers.deletedAt)))
     .for('share')
@@ -208,12 +269,23 @@ export async function createInstance(
   }
 
   return database.transaction(async (tx) => {
-    if (!(await lockProvider(tx, data.providerId))) return { error: 'Provider not found' as const }
+    const provider = await lockProvider(tx, data.providerId)
+    if (!provider) return { error: 'Provider not found' as const }
+
+    const typeError =
+      validateTypeAndProtocol(data, provider.protocols) ??
+      validateInstanceCapabilityOverrides(
+        data.modelType ?? DEFAULT_MODEL_TYPE,
+        data.config?.capabilityOverrides,
+      )
+    if (typeError) return { error: typeError, status: 400 as const }
 
     const insertValues: NewModelInstance = {
       providerId: data.providerId,
       name: data.name,
       actualModelName: data.actualModelName,
+      ...(data.modelType !== undefined && { modelType: data.modelType }),
+      ...(data.protocol !== undefined && { protocol: data.protocol }),
       description: data.description,
       weight: data.weight ?? 100,
       costPer1kTokens: data.costPer1kTokens,
@@ -246,6 +318,8 @@ interface UpdateInstanceData {
   providerId?: string
   name?: string
   actualModelName?: string
+  modelType?: ModelType
+  protocol?: InstanceProtocol | null
   description?: string
   weight?: number
   costPer1kTokens?: InstanceCost | null
@@ -261,12 +335,56 @@ export async function updateInstance(
   workspaceId = DEFAULT_WORKSPACE_ID,
 ) {
   const database = db ?? getDatabase()
+  if (
+    data.providerId !== undefined ||
+    data.modelType !== undefined ||
+    data.protocol !== undefined ||
+    data.config !== undefined
+  ) {
+    const [current] = await database
+      .select({
+        providerId: modelInstances.providerId,
+        modelType: modelInstances.modelType,
+        protocol: modelInstances.protocol,
+        config: modelInstances.config,
+      })
+      .from(modelInstances)
+      .where(and(eq(modelInstances.id, id), isNull(modelInstances.deletedAt)))
+      .limit(1)
+    if (!current) return null
+    const [provider] = await database
+      .select({ protocols: providers.protocols })
+      .from(providers)
+      .where(eq(providers.id, data.providerId ?? current.providerId))
+      .limit(1)
+    if (!provider) return { error: 'Provider not found' as const }
+    const modelType = data.modelType ?? (current.modelType as ModelType)
+    const typeError =
+      validateTypeAndProtocol(
+        {
+          modelType,
+          protocol:
+            data.protocol !== undefined
+              ? data.protocol
+              : (current.protocol as InstanceProtocol | null),
+        },
+        provider.protocols,
+      ) ??
+      validateInstanceCapabilityOverrides(
+        modelType,
+        (data.config !== undefined ? data.config : current.config)?.capabilityOverrides,
+      )
+    if (typeError) return { error: typeError }
+  }
+
   return database.transaction(async (tx) => {
     if (data.providerId !== undefined && !(await lockProvider(tx, data.providerId))) return null
     const updateFields = {
       ...(data.providerId !== undefined && { providerId: data.providerId }),
       ...(data.name !== undefined && { name: data.name }),
       ...(data.actualModelName !== undefined && { actualModelName: data.actualModelName }),
+      ...(data.modelType !== undefined && { modelType: data.modelType }),
+      ...(data.protocol !== undefined && { protocol: data.protocol }),
       ...(data.description !== undefined && { description: data.description }),
       ...(data.weight !== undefined && { weight: data.weight }),
       ...(data.costPer1kTokens !== undefined && { costPer1kTokens: data.costPer1kTokens }),
@@ -548,6 +666,15 @@ export async function createGroup(
   db?: Database,
   workspaceId = DEFAULT_WORKSPACE_ID,
 ) {
+  const category = data.category || 'chat'
+  const capabilityError =
+    validateCapabilityValues(data.capabilities) ??
+    findInapplicableCapabilities(
+      applicableCapabilityKeysForCategory(category),
+      data.capabilities,
+      `category '${category}'`,
+    )
+  if (capabilityError) return { error: capabilityError }
   const database = db ?? getDatabase()
   const insertValues: NewModelGroup = {
     name: data.name,
@@ -555,8 +682,9 @@ export async function createGroup(
     displayName: data.displayName ?? data.name,
     aliases: data.aliases || [],
     description: data.description,
-    category: data.category || 'chat',
-    capabilities: normalizeModelCapabilities(data.capabilities),
+    category,
+    // 稀疏：未声明的能力不写默认值（= 不覆盖供应商层）
+    capabilities: data.capabilities ?? {},
     supportedProtocols: data.supportedProtocols || ['openai'],
     routingConfig: data.routingConfig,
     metadata: data.metadata,
@@ -572,6 +700,26 @@ export async function updateGroup(
   db?: Database,
   workspaceId = DEFAULT_WORKSPACE_ID,
 ) {
+  let capabilityError = validateCapabilityValues(data.capabilities)
+  if (!capabilityError && data.capabilities) {
+    let category = data.category
+    if (category === undefined) {
+      const [current] = await (db ?? getDatabase())
+        .select({ category: modelGroups.category })
+        .from(modelGroups)
+        .where(and(eq(modelGroups.id, id), eq(modelGroups.workspaceId, workspaceId)))
+        .limit(1)
+      category = current?.category
+    }
+    if (category) {
+      capabilityError = findInapplicableCapabilities(
+        applicableCapabilityKeysForCategory(category),
+        data.capabilities,
+        `category '${category}'`,
+      )
+    }
+  }
+  if (capabilityError) return { error: capabilityError }
   const database = db ?? getDatabase()
   const [updated] = await database
     .update(modelGroups)
@@ -581,9 +729,7 @@ export async function updateGroup(
       ...(data.aliases !== undefined && { aliases: data.aliases }),
       ...(data.description !== undefined && { description: data.description }),
       ...(data.category !== undefined && { category: data.category }),
-      ...(data.capabilities !== undefined && {
-        capabilities: normalizeModelCapabilities(data.capabilities),
-      }),
+      ...(data.capabilities !== undefined && { capabilities: data.capabilities ?? {} }),
       ...(data.supportedProtocols !== undefined && { supportedProtocols: data.supportedProtocols }),
       ...(data.routingConfig !== undefined && { routingConfig: data.routingConfig }),
       ...(data.metadata !== undefined && { metadata: data.metadata }),

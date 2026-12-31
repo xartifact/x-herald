@@ -1,4 +1,6 @@
 import type { ModelReasoningOptions } from './model-schema'
+import type { CapabilityValues } from '../constants/capabilities'
+import type { InstanceProtocol, ModelType } from '../constants/model-types'
 
 export type RoutingStrategy =
   | 'round_robin'
@@ -47,14 +49,8 @@ export interface GroupFormData {
   displayName: string
   description: string
   category: ModelGroupCategory
-  capabilities: {
-    streaming: boolean
-    functionCalling: boolean
-    vision: boolean
-    jsonMode: boolean
-    maxTokens: number
-    contextWindow: number
-  }
+  /** 稀疏：缺省字段 = 本层不覆盖 */
+  capabilities: CapabilityValues
   routingStrategy: RoutingStrategy
   fallbackEnabled: boolean
 }
@@ -64,24 +60,19 @@ export interface InstanceFormData {
   providerId: string
   name: string
   actualModelName: string
+  modelType: ModelType
+  protocol: InstanceProtocol | null
   description: string
   weight: number
   groupIds?: string[]
   config?: InstanceConfig
 }
 
-export interface ModelCapabilities {
-  streaming: boolean
-  functionCalling: boolean
-  vision: boolean
-  jsonMode: boolean
-  maxTokens: number
-  contextWindow: number
-  reasoning?: boolean
-  codeInterpreter?: boolean
-  webSearch?: boolean
-  [key: string]: unknown
-}
+/**
+ * 模型组能力（稀疏）：缺省字段 = 本层不覆盖。
+ * 额外字段（cost / compat / headers / thinking_level_map）保留在同一 jsonb 内。
+ */
+export type ModelCapabilities = CapabilityValues & { [key: string]: unknown }
 
 /**
  * 模型实例计费信息（USD per 1M tokens）。
@@ -161,13 +152,8 @@ export interface InstanceConfig {
     }
   >
 
-  capabilityOverrides?: Partial<{
-    streaming: boolean
-    functionCalling: boolean
-    vision: boolean
-    maxTokens: number
-    contextWindow: number
-  }>
+  /** 实例级能力覆盖（稀疏，最高优先级）：缺省字段 = 不覆盖 */
+  capabilityOverrides?: CapabilityValues
 
   customHeaders?: Record<string, string>
 
@@ -268,6 +254,8 @@ export interface ModelInstance {
   providerId: string
   name: string
   actualModelName: string
+  modelType: ModelType
+  protocol: InstanceProtocol | null
   description: string | null
   config: InstanceConfig | null
   weight: number
@@ -321,6 +309,8 @@ export interface CreateModelInstancePayload {
   providerId: string
   name: string
   actualModelName: string
+  modelType?: ModelType
+  protocol?: InstanceProtocol | null
   description?: string
   weight?: number
   costPer1kTokens?: InstanceCost
@@ -330,6 +320,8 @@ export interface CreateModelInstancePayload {
 export interface UpdateModelInstancePayload {
   name?: string
   actualModelName?: string
+  modelType?: ModelType
+  protocol?: InstanceProtocol | null
   description?: string
   weight?: number
   groupIds?: string[]

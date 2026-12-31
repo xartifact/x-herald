@@ -12,6 +12,7 @@ import {
 import { Form } from '../../../shared/components/ui/form'
 
 import { ProviderBasicFields } from './provider-basic-fields'
+import { ProviderCapabilitiesFields } from './provider-capabilities-fields'
 import type { ProtocolOption, ProviderFormData } from './provider-form-types'
 import { ProviderProtocolFields } from './provider-protocol-fields'
 
@@ -56,6 +57,7 @@ export function ProviderFormDialog({
               onToggleShowApiKey={onToggleShowApiKey}
             />
             <ProviderProtocolFields form={form} protocolOptions={protocolOptions} />
+            <ProviderCapabilitiesFields form={form} />
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -1,8 +1,14 @@
+import type { CapabilityValues } from '../constants/capabilities'
+
 export interface Provider {
   id: string
   name: string
   apiKey: string | null
   protocols: ProtocolsConfig
+  /** 归一后的协议与能力绑定（迁移 0060）；NULL = 读取侧回落到 protocols */
+  capabilities?: unknown
+  /** 供应商级能力默认值（稀疏）：最低优先级层；缺省 = 不覆盖 */
+  capabilityDefaults: CapabilityValues
   enabled: boolean
   createdAt: string
   updatedAt: string

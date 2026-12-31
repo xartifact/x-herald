@@ -60,6 +60,7 @@ export async function exportConfig(
         name: p.name,
         apiKey: p.apiKey,
         protocols: p.protocols,
+        capabilityDefaults: p.capabilityDefaults,
         enabled: p.enabled,
       })),
 
@@ -81,6 +82,8 @@ export async function exportConfig(
         return {
           name: i.name,
           actualModelName: i.actualModelName,
+          modelType: i.modelType,
+          protocol: i.protocol,
           description: i.description,
           providerName: providerIdToName.get(i.providerId) ?? '',
           groupNames,

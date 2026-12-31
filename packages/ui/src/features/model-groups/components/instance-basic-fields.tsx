@@ -1,5 +1,6 @@
 import { UseFormReturn } from 'react-hook-form'
 
+import { MODEL_TYPES, PROTOCOL_OPTIONS } from '@xartifact/x-herald-shared'
 import type { ModelGroup, Provider } from '@xartifact/x-herald-shared'
 import { MultiSelect } from '../../../shared/components/multi-select'
 import { toGroupMultiSelectOptions } from '../lib/group-options'
@@ -19,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../shared/components/ui/select'
+const AUTO_PROTOCOL = 'auto'
 
 // Record<string, any> defined locally // TODO(6): from apps/web
 
@@ -30,7 +32,10 @@ interface InstanceBasicFieldsProps {
 
 export function InstanceBasicFields({ form, providers, groups = [] }: InstanceBasicFieldsProps) {
   const groupOptions = toGroupMultiSelectOptions(groups)
-
+  const providerId = form.watch('providerId') as string | undefined
+  const enabledProtocols = PROTOCOL_OPTIONS.filter(
+    (p) => providers.find((x) => x.id === providerId)?.protocols?.[p.value]?.enabled,
+  )
   return (
     <div className="space-y-4">
       <FormField
@@ -57,6 +62,82 @@ export function InstanceBasicFields({ form, providers, groups = [] }: InstanceBa
           </FormItem>
         )}
       />
+
+      <div className="grid grid-cols-2 gap-4 items-start">
+        <FormField
+          control={form.control}
+          name="modelType"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>模型类型 / Model Type *</FormLabel>
+              <Select
+                value={field.value}
+                onValueChange={(next) => {
+                  field.onChange(next)
+                  const suggested = MODEL_TYPES.find((t) => t.value === next)
+                  const suggestedProtocol =
+                    suggested && 'suggestedProtocol' in suggested
+                      ? suggested.suggestedProtocol
+                      : null
+                  if (
+                    suggestedProtocol &&
+                    enabledProtocols.some((p) => p.value === suggestedProtocol)
+                  ) {
+                    form.setValue('protocol', suggestedProtocol, { shouldDirty: true })
+                  }
+                }}
+              >
+                <FormControl>
+                  <SelectTrigger>
+                    <SelectValue placeholder="选择模型类型" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {MODEL_TYPES.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.labelZh} / {t.labelEn}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormDescription>
+                {MODEL_TYPES.find((t) => t.value === field.value)?.descriptionZh}
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="protocol"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>绑定协议 / Protocol</FormLabel>
+              <Select
+                value={field.value ?? AUTO_PROTOCOL}
+                onValueChange={(next) => field.onChange(next === AUTO_PROTOCOL ? null : next)}
+                disabled={!providerId}
+              >
+                <FormControl>
+                  <SelectTrigger>
+                    <SelectValue placeholder="选择协议" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value={AUTO_PROTOCOL}>自动 / Auto</SelectItem>
+                  {enabledProtocols.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormDescription>仅可选择供应商已启用的协议；自动 = 按客户端协议选择</FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
 
       <div className="grid grid-cols-2 gap-4">
         <FormField

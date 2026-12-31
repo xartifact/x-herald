@@ -73,7 +73,16 @@ export function detectProtocol(
 export function getProviderProtocol(
   clientProtocol: 'openai' | 'anthropic',
   provider: ProviderProtocolFields,
+  instanceProtocol?: string | null,
 ): 'openai' | 'anthropic' | null {
+  // 0. 实例显式绑定的协议优先（仅限该转换管线支持的两种协议，且供应商已启用）
+  if (
+    (instanceProtocol === 'openai' || instanceProtocol === 'anthropic') &&
+    provider.protocols?.[instanceProtocol]?.enabled
+  ) {
+    return instanceProtocol
+  }
+
   /*
    * 判定依据是「**客户端协议**是否被供应商显式启用」，不是「供应商主传输协议
    * 是什么」。两者混淆会让 openai-only 的供应商看起来也支持 anthropic 客户端，

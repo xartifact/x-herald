@@ -5,7 +5,7 @@ import { createProxyTestEnv } from '../test/proxy-test-helpers'
 import type { ProxyTestEnv } from '../test/proxy-test-helpers'
 
 import { getDatabase } from '../db/client'
-import { modelInstances, accessModels, modelGroups, virtualKeys } from '../db'
+import { modelInstances, accessModels, modelGroups, virtualKeys, providers } from '../db'
 import { eq } from '@xartifact/x-herald-db'
 import { DEFAULT_WORKSPACE_ID } from '../features/workspaces/context'
 import { authenticatedRequest } from '../test/hono-helper'
@@ -648,6 +648,89 @@ describe('instance metadata real values merged into broadcast (规格 §5.3)', (
       if (!entry) return
       expect(entry.context_length).toBe(128000)
       expect(entry.context_window).toBe(128000)
+    } finally {
+      await env.close()
+    }
+  })
+})
+
+describe('capability layering in the broadcast (provider < group < instance, filtered by model type)', () => {
+  const caps = async (env: ProxyTestEnv) => {
+    const res = await env.app.request('/api/v1/models', {
+      headers: { Authorization: `Bearer ${env.virtualKey}` },
+    })
+    const body = (await res.json()) as {
+      data: Array<{ id: string; capabilities: Record<string, unknown> }>
+    }
+    return body.data.find((m) => m.id === 'gpt-4-test')?.capabilities
+  }
+  // AM 自带 capabilities 会优先于组层；清空后才走「继承组 → 三层解析」
+  const inheritFromGroup = (env: ProxyTestEnv) =>
+    getDatabase()
+      .update(accessModels)
+      .set({ capabilities: null })
+      .where(eq(accessModels.id, env.accessModelId))
+
+  it('provider-level capability is exposed when group and instance leave it unset', async () => {
+    const env = await createProxyTestEnv({ protocol: 'openai', accessModelName: 'gpt-4-test' })
+    try {
+      const db = getDatabase()
+      await inheritFromGroup(env)
+      await db
+        .update(modelGroups)
+        .set({ capabilities: {} })
+        .where(eq(modelGroups.id, env.modelGroupId))
+      await db
+        .update(providers)
+        .set({ capabilityDefaults: { vision: true } })
+        .where(eq(providers.id, env.providerId))
+      expect((await caps(env))?.vision).toBe(true)
+    } finally {
+      await env.close()
+    }
+  })
+
+  it('group overrides provider; instance overrides group', async () => {
+    const env = await createProxyTestEnv({ protocol: 'openai', accessModelName: 'gpt-4-test' })
+    try {
+      const db = getDatabase()
+      await inheritFromGroup(env)
+      await db
+        .update(providers)
+        .set({ capabilityDefaults: { vision: true } })
+        .where(eq(providers.id, env.providerId))
+      await db
+        .update(modelGroups)
+        .set({ capabilities: { vision: false } })
+        .where(eq(modelGroups.id, env.modelGroupId))
+      expect((await caps(env))?.vision).toBe(false)
+
+      await db
+        .update(modelInstances)
+        .set({ config: { capabilityOverrides: { vision: true } } })
+        .where(eq(modelInstances.id, env.instanceId))
+      expect((await caps(env))?.vision).toBe(true)
+    } finally {
+      await env.close()
+    }
+  })
+
+  it('drops streaming / tool calling for an embedding-type instance even when a layer enables them', async () => {
+    const env = await createProxyTestEnv({ protocol: 'openai', accessModelName: 'gpt-4-test' })
+    try {
+      const db = getDatabase()
+      await inheritFromGroup(env)
+      await db
+        .update(modelGroups)
+        .set({ capabilities: { streaming: true, functionCalling: true, contextWindow: 4096 } })
+        .where(eq(modelGroups.id, env.modelGroupId))
+      await db
+        .update(modelInstances)
+        .set({ modelType: 'embedding' })
+        .where(eq(modelInstances.id, env.instanceId))
+      const c = await caps(env)
+      expect(c?.streaming).toBeUndefined()
+      expect(c?.function_calling).toBeUndefined()
     } finally {
       await env.close()
     }

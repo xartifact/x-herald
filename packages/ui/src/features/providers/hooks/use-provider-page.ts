@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 
 import type { ProtocolsConfig } from '@xartifact/x-herald-shared'
+import { compactCapabilities } from '../lib/compact-capabilities'
 import { useProviderInstanceState } from './use-provider-instance-state'
 import {
   useProviders,
@@ -38,6 +39,7 @@ export function useProviderPage() {
       name: '',
       apiKey: '',
       enabled: true,
+      capabilityDefaults: {},
       protocols: {
         openai: { enabled: true, baseUrl: 'https://api.openai.com/v1' },
         anthropic: { enabled: false, baseUrl: 'https://api.anthropic.com/v1' },
@@ -73,6 +75,7 @@ export function useProviderPage() {
       name: data.name,
       apiKey: data.apiKey || undefined,
       protocols: enabledProtocols,
+      capabilityDefaults: compactCapabilities(data.capabilityDefaults),
       enabled: data.enabled,
     }
     if (editingProviderId) {
@@ -93,6 +96,7 @@ export function useProviderPage() {
       name: provider.name,
       apiKey: provider.apiKey || '',
       enabled: provider.enabled,
+      capabilityDefaults: provider.capabilityDefaults ?? {},
       protocols: {
         openai: provider.protocols.openai
           ? {
@@ -164,6 +168,7 @@ export function useProviderPage() {
       name: '',
       apiKey: '',
       enabled: true,
+      capabilityDefaults: {},
       protocols: {
         openai: { enabled: true, baseUrl: 'https://api.openai.com/v1' },
         anthropic: { enabled: false, baseUrl: 'https://api.anthropic.com/v1' },

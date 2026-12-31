@@ -1,3 +1,5 @@
+import type { CapabilityValues } from '@xartifact/x-herald-shared'
+
 export interface ProtocolOption {
   value: string
   label: string
@@ -17,6 +19,8 @@ export interface ProtocolFormValue {
 export interface ProviderFormData {
   name: string
   apiKey?: string
+  /** 供应商级能力默认值（稀疏）：缺省字段 = 不覆盖 */
+  capabilityDefaults?: CapabilityValues
   enabled: boolean
   protocols: Partial<
     Record<'openai' | 'anthropic' | 'gemini' | 'jev' | 'asr' | 'tts', ProtocolFormValue>

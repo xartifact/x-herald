@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, ne } from '@xartifact/x-herald-db'
 
+import type { Database } from '../../db/client'
 import { getDatabase } from '../../db/client'
 import { CATCHALL_VM_NAME } from '../../features/access-models/constants'
 import type { VirtualKey } from '@xartifact/x-herald-db'
@@ -10,6 +11,7 @@ import {
   modelGroupMemberships,
   providers,
 } from '@xartifact/x-herald-db'
+import { resolveCapabilities } from '@xartifact/x-herald-shared'
 import type {
   ModelCost,
   ModelCostTier,
@@ -297,6 +299,70 @@ function buildModelExtras(
   }
 }
 
+interface InstanceLayerRow {
+  groupId: string
+  metadata: Record<string, unknown> | null
+  config: InstanceConfig | null
+  modelType: string
+  providerCapabilityDefaults: unknown
+}
+
+/** 目标组内启用实例的元数据/配置/模型类型/供应商能力（供能力三层解析与上游真实值读取）。 */
+async function fetchInstanceLayerRows(
+  db: Database,
+  groupIds: string[],
+  workspaceId: string,
+): Promise<InstanceLayerRow[]> {
+  if (groupIds.length === 0) return []
+  return db
+    .select({
+      groupId: modelGroupMemberships.groupId,
+      metadata: modelInstances.metadata,
+      config: modelInstances.config,
+      modelType: modelInstances.modelType,
+      providerCapabilityDefaults: providers.capabilityDefaults,
+    })
+    .from(modelGroupMemberships)
+    .innerJoin(modelInstances, eq(modelGroupMemberships.instanceId, modelInstances.id))
+    .innerJoin(providers, eq(modelInstances.providerId, providers.id))
+    .innerJoin(modelGroups, eq(modelGroupMemberships.groupId, modelGroups.id))
+    .where(
+      and(
+        inArray(modelGroupMemberships.groupId, groupIds),
+        eq(modelInstances.enabled, true),
+        isNull(modelInstances.deletedAt),
+        eq(providers.enabled, true),
+        isNull(providers.deletedAt),
+        eq(modelGroups.enabled, true),
+        eq(modelGroups.workspaceId, workspaceId),
+        isNull(modelGroups.deletedAt),
+      ),
+    )
+}
+
+/**
+ * 组对外能力 = 组内各实例按「供应商 < 模型组 < 实例」逐字段解析并按实例模型类型过滤后的并集
+ * （布尔取 OR，数值取 MAX）。组内无可用实例时只呈现模型组层。未设置的能力呈现为 false/0。
+ */
+function resolveGroupCapabilities(
+  groupRaw: Record<string, unknown> | null,
+  rows: InstanceLayerRow[],
+): ModelCapabilities {
+  if (rows.length === 0) return normalizeCapabilities(groupRaw)
+  let merged: ModelCapabilities | null = null
+  for (const row of rows) {
+    const { values } = resolveCapabilities(row.modelType, {
+      provider: row.providerCapabilityDefaults,
+      group: groupRaw,
+      instance: row.config?.capabilityOverrides,
+    })
+    const resolved = normalizeCapabilities(values as Record<string, unknown>)
+    if (merged) mergeCapabilities(merged, resolved)
+    else merged = resolved
+  }
+  return merged as ModelCapabilities
+}
+
 /**
  * 查询当前 virtualKey 有权访问的模型列表
  * 优先返回接入模型（含 capabilities），无接入模型时回退到模型组
@@ -345,6 +411,13 @@ export async function fetchAccessibleModels(virtualKey: VirtualKey): Promise<Acc
       }
     }
 
+    // 批量取目标组启用实例（metadata/config 为上游真实能力；modelType 与供应商能力参与三层解析）
+    const instanceRows = await fetchInstanceLayerRows(
+      db,
+      Array.from(targetGroupIds),
+      virtualKey.workspaceId,
+    )
+
     // 批量取这些 group 的 capabilities + cost + compat + headers + thinking_level_map
     const groupRows =
       targetGroupIds.size > 0
@@ -370,7 +443,10 @@ export async function fetchAccessibleModels(virtualKey: VirtualKey): Promise<Acc
     >()
     for (const g of groupRows) {
       const raw = g.capabilities as Record<string, unknown> | null
-      const capabilities = normalizeCapabilities(raw)
+      const capabilities = resolveGroupCapabilities(
+        raw,
+        instanceRows.filter((r) => r.groupId === g.id),
+      )
       const extras = buildModelExtras(
         capabilities,
         raw?.cost,
@@ -380,33 +456,6 @@ export async function fetchAccessibleModels(virtualKey: VirtualKey): Promise<Acc
       )
       groupCapMap.set(g.id, { capabilities, category: g.category, ...extras })
     }
-
-    // 批量取目标组启用实例的 metadata/config（上游真实能力，syncModels 已写入）
-    const instanceRows =
-      targetGroupIds.size > 0
-        ? await db
-            .select({
-              groupId: modelGroupMemberships.groupId,
-              metadata: modelInstances.metadata,
-              config: modelInstances.config,
-            })
-            .from(modelGroupMemberships)
-            .innerJoin(modelInstances, eq(modelGroupMemberships.instanceId, modelInstances.id))
-            .innerJoin(providers, eq(modelInstances.providerId, providers.id))
-            .innerJoin(modelGroups, eq(modelGroupMemberships.groupId, modelGroups.id))
-            .where(
-              and(
-                inArray(modelGroupMemberships.groupId, Array.from(targetGroupIds)),
-                eq(modelInstances.enabled, true),
-                isNull(modelInstances.deletedAt),
-                eq(providers.enabled, true),
-                isNull(providers.deletedAt),
-                eq(modelGroups.enabled, true),
-                eq(modelGroups.workspaceId, virtualKey.workspaceId),
-                isNull(modelGroups.deletedAt),
-              ),
-            )
-        : []
 
     // amId → 目标组全部实例的 MAX(contextWindow/maxOutputTokens)；mediaInput 与
     // reasoning 档位取首个非空（同组候选实例共享同一上游契约）
@@ -529,6 +578,7 @@ export async function fetchAccessibleModels(virtualKey: VirtualKey): Promise<Acc
 
   const allGroups = await db
     .select({
+      id: modelGroups.id,
       name: modelGroups.name,
       displayName: modelGroups.displayName,
       createdAt: modelGroups.createdAt,
@@ -544,28 +594,36 @@ export async function fetchAccessibleModels(virtualKey: VirtualKey): Promise<Acc
       ),
     )
 
-  return allGroups
-    .filter((group) => {
-      if (!virtualKey.allowedModels?.length) return true
-      return virtualKey.allowedModels.includes(group.name)
-    })
-    .map((group) => {
-      const raw = group.capabilities as Record<string, unknown> | null
-      const capabilities = normalizeCapabilities(raw)
-      const extras = buildModelExtras(
-        capabilities,
-        raw?.cost,
-        raw?.compat,
-        raw?.headers,
-        raw?.thinking_level_map ?? raw?.thinkingLevelMap,
-      )
-      return {
-        name: group.name,
-        displayName: group.displayName,
-        createdAt: group.createdAt,
-        capabilities,
-        categories: [group.category],
-        ...extras,
-      }
-    })
+  const visibleGroups = allGroups.filter((group) => {
+    if (!virtualKey.allowedModels?.length) return true
+    return virtualKey.allowedModels.includes(group.name)
+  })
+  const layerRows = await fetchInstanceLayerRows(
+    db,
+    visibleGroups.map((g) => g.id),
+    virtualKey.workspaceId,
+  )
+
+  return visibleGroups.map((group) => {
+    const raw = group.capabilities as Record<string, unknown> | null
+    const capabilities = resolveGroupCapabilities(
+      raw,
+      layerRows.filter((r) => r.groupId === group.id),
+    )
+    const extras = buildModelExtras(
+      capabilities,
+      raw?.cost,
+      raw?.compat,
+      raw?.headers,
+      raw?.thinking_level_map ?? raw?.thinkingLevelMap,
+    )
+    return {
+      name: group.name,
+      displayName: group.displayName,
+      createdAt: group.createdAt,
+      capabilities,
+      categories: [group.category],
+      ...extras,
+    }
+  })
 }

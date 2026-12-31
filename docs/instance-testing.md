@@ -42,4 +42,4 @@ OpenAI Chat Completions 同协议回归覆盖 thinking、reasoning_effort、temp
 x-herald probe "$INSTANCE_ID" benchmark --checks thinking,sse,tools,json,vision,logprobs,fim
 ```
 
-使用上面的凭据变量。每项一次，thinking 分别请求开启和关闭，共最多七次推理，每次最多 128 个输出 token，客户端超时 20 秒。探测结果包括声明值、时间、请求 ID 和 HTTP 状态。多组实例缺少明确覆盖值时声明为 null。仅在样例满足条件时报告 supported。拒绝指定参数可报告 unsupported，忽略参数、限流、权限错误或超时归为 unknown。目前没有固定实例 FIM 端点，返回 untested。结果仅供能力判断，不能证明模型权重来源，也不会修改配置。
+使用上面的凭据变量。每项一次，thinking 分别请求开启和关闭，共最多八次推理，每次最多 128 个输出 token，客户端超时 20 秒。探测结果包括声明值、时间、请求 ID 和 HTTP 状态。多组实例缺少明确覆盖值时声明为 null。仅在样例满足条件时报告 supported。拒绝指定参数可报告 unsupported，忽略参数、限流、权限错误或超时归为 unknown。固定实例 FIM 使用管理端 POST `/api/model-groups/instances/:id/completions`，按 OpenAI 文本补全协议转发到上游 `/v1/completions`。随机字符串只出现在 suffix 的测试断言中，只有 `choices[0].text` 与它完全一致才报告支持。缺少端点、返回普通对话、未按要求补全都归为 unknown。结果仅供能力判断，不能证明模型权重来源，也不会修改配置。

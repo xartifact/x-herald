@@ -39,6 +39,7 @@ export const groupFormSchema: z.ZodType<GroupFormData, GroupFormData> = z.object
       functionCalling: z.boolean(),
       vision: z.boolean(),
       jsonMode: z.boolean(),
+      fim: z.boolean().optional(),
       maxTokens: z.number().int().positive(),
       contextWindow: z.number().int().positive(),
     })

@@ -32,6 +32,7 @@ export async function handleOpenAIChatCompletion(
   isStreaming: boolean,
   preprocessedBody?: Record<string, unknown>,
   testInstanceId?: string,
+  fim = false,
 ): Promise<Response> {
   const startTime = Date.now()
   const requestId = c.get('requestId') ?? crypto.randomUUID()
@@ -70,7 +71,15 @@ export async function handleOpenAIChatCompletion(
       throw new Error(`No transformer found for protocol: ${incomingProtocol}`)
 
     const ctx = createTransformerContext(requestId)
-    const standardReq = (await ingressTransformer.normalizeRequest(rawBody, ctx)) as StandardRequest
+    // Only the pinned management route accepts suffix completions. Normalize a
+    // routing view while preserving the original text payload for forwarding and logs.
+    const routingBody = fim
+      ? { model: rawBody.model, messages: [{ role: 'user', content: rawBody.prompt }] }
+      : rawBody
+    const standardReq = (await ingressTransformer.normalizeRequest(
+      routingBody,
+      ctx,
+    )) as StandardRequest
     const standardRequestBody = standardReq
 
     if (virtualKey.allowedModels?.length && !virtualKey.allowedModels.includes(standardReq.model)) {
@@ -123,6 +132,7 @@ export async function handleOpenAIChatCompletion(
 
     const req = {
       rawBody,
+      fim,
       standardReq,
       standardRequestBody,
       virtualKey,
@@ -183,8 +193,9 @@ export async function handleOpenAIChatCompletion(
         }
         const providerUrl = getProviderUrl(provider, targetProtocol)
         const isPassthroughEnabled =
-          config.sameProtocolPassthrough.enabled &&
-          config.sameProtocolPassthrough.allowedProtocols.includes(incomingProtocol)
+          fim ||
+          (config.sameProtocolPassthrough.enabled &&
+            config.sameProtocolPassthrough.allowedProtocols.includes(incomingProtocol))
 
         if (!providerUrl) {
           if (!isLastCandidate) continue

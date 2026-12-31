@@ -35,7 +35,7 @@ export function InstanceCapabilitiesFields({ form }: InstanceCapabilitiesFieldsP
       <div>
         <h4 className="text-sm font-medium">能力覆盖</h4>
         <p className="text-xs text-muted-foreground">
-          覆盖模型组的默认能力配置，仅在代理请求时生效
+          覆盖模型组的默认能力声明。能力探测不会改写这些设置。
         </p>
       </div>
 
@@ -44,6 +44,7 @@ export function InstanceCapabilitiesFields({ form }: InstanceCapabilitiesFieldsP
           ['streaming', '流式输出'],
           ['functionCalling', '函数调用'],
           ['vision', '视觉能力'],
+          ['fim', '中间补全（FIM）'],
           ['jsonMode', 'JSON 模式'],
         ].map(([key, label]) => (
           <FormField

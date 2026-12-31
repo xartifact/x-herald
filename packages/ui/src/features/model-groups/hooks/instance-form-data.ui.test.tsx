@@ -75,6 +75,13 @@ describe('instance editing round trip', () => {
     const user = userEvent.setup()
     render(<Editor />)
     await user.click(screen.getByRole('tab', { name: '计费与能力' }))
+    const preference = screen.getByRole('switch', { name: '优先使用已加载的多模态模型' })
+    expect(preference).not.toBeChecked()
+    await user.click(preference)
+    expect(preference).toBeChecked()
+    await user.click(preference)
+    expect(preference).not.toBeChecked()
+    await user.click(preference)
     expect(screen.getAllByRole('spinbutton', { name: '输入单价' })[0]).toHaveValue(2)
     await user.clear(screen.getAllByRole('spinbutton', { name: '输入单价' })[0])
     await user.type(screen.getAllByRole('spinbutton', { name: '输入单价' })[0], '3')
@@ -89,6 +96,10 @@ describe('instance editing round trip', () => {
     await user.click(screen.getByRole('button', { name: '保存更改' }))
     await waitFor(() => expect(submit).toHaveBeenCalled())
     expect(instanceFormToPayload(submit.mock.calls[0][0]).costPer1kTokens?.input).toBe(3)
+    expect(instanceFormToPayload(submit.mock.calls[0][0]).config).toMatchObject({
+      timeout: 30000,
+      routerModel: true,
+    })
     confirm.mockRestore()
   })
 })

@@ -12,7 +12,12 @@ import {
   TableRow,
 } from '../../../shared/components/ui/index'
 
-import type { ProviderModelInfo } from '@xartifact/x-herald-shared'
+import {
+  modelLifecycleAction,
+  type ModelLifecycleCommand,
+  type RouterModelStatus,
+  type ProviderModelInfo,
+} from '@xartifact/x-herald-shared'
 
 interface SyncSelectionHandlers {
   selected: Set<string>
@@ -20,7 +25,18 @@ interface SyncSelectionHandlers {
   onSelectAll: (checked: boolean) => void
 }
 
+const statusLabels: Record<RouterModelStatus, string> = {
+  loaded: '已加载',
+  unloaded: '未加载',
+  loading: '加载中',
+  downloaded: '已下载',
+  downloading: '下载中',
+  sleeping: '休眠中',
+  incomplete: '下载未完成',
+}
 interface SyncModelListProps {
+  pending?: string
+  onLifecycle?: (command: ModelLifecycleCommand) => void
   models: ProviderModelInfo[]
   isLoading: boolean
   onRefetch: () => void
@@ -39,6 +55,8 @@ function CapabilityBadges({ caps }: { caps?: ProviderModelInfo['capabilities'] }
   if (!caps) return null
   const items: Array<{ label: string; value: boolean | undefined }> = [
     { label: 'Vision', value: caps.vision },
+    { label: 'Audio', value: caps.audio },
+    { label: 'Video', value: caps.video },
     { label: 'Reasoning', value: caps.reasoning },
     { label: 'Tools', value: caps.functionCalling },
     { label: 'JSON', value: caps.jsonMode },
@@ -57,7 +75,14 @@ function CapabilityBadges({ caps }: { caps?: ProviderModelInfo['capabilities'] }
   )
 }
 
-export function SyncModelList({ models, isLoading, onRefetch, selection }: SyncModelListProps) {
+export function SyncModelList({
+  models,
+  isLoading,
+  onRefetch,
+  selection,
+  pending,
+  onLifecycle,
+}: SyncModelListProps) {
   const unsyncedModels = models.filter((m) => !m.synced)
   const allUnsyncedSelected =
     unsyncedModels.length > 0 && unsyncedModels.every((model) => selection.selected.has(model.id))
@@ -116,17 +141,14 @@ export function SyncModelList({ models, isLoading, onRefetch, selection }: SyncM
             <TableCell className="max-w-[320px]">
               <div className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
                 <code className="min-w-0 truncate text-sm">{model.id}</code>
-                {model.loadStatus && (
-                  <Badge variant="outline">
-                    {model.loadStatus === 'loaded' ? '已加载' : '未加载'}
-                  </Badge>
-                )}
+
                 {model.name !== model.id && (
                   <span className="ml-2 min-w-0 truncate text-xs text-muted-foreground">
                     {model.name}
                   </span>
                 )}
               </div>
+              <ModelStatus model={model} pending={pending} onLifecycle={onLifecycle} />
               {model.description && (
                 <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
                   {model.description}
@@ -165,5 +187,34 @@ export function SyncModelList({ models, isLoading, onRefetch, selection }: SyncM
         ))}
       </TableBody>
     </Table>
+  )
+}
+
+function ModelStatus({
+  model,
+  pending,
+  onLifecycle,
+}: Pick<SyncModelListProps, 'pending' | 'onLifecycle'> & { model: ProviderModelInfo }) {
+  if (!model.loadStatus) return null
+  const action = modelLifecycleAction(model.loadStatus)
+  const label = action === 'load' ? '加载' : '卸载'
+  return (
+    <div className="mt-1 flex items-center gap-2">
+      <Badge variant={model.loadFailed ? 'destructive' : 'outline'}>
+        {model.loadFailed ? '加载失败' : statusLabels[model.loadStatus]}
+      </Badge>
+      {onLifecycle && action && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`${label} ${model.id}`}
+          disabled={pending !== undefined}
+          onClick={() => onLifecycle({ model: model.id, action })}
+        >
+          {pending === model.id ? <Loader2 className="size-4 animate-spin" /> : label}
+        </Button>
+      )}
+    </div>
   )
 }

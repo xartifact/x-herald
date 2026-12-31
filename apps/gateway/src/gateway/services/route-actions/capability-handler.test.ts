@@ -95,3 +95,61 @@ describe('CapabilityActionHandler stateless slice', () => {
     expect(ctx.routingContext.request!.messages).toBe(messages)
   })
 })
+
+it('prefers ready multimodal router models, keeps cold and failed fallbacks, and shares a short snapshot', async () => {
+  const { ctx } = createContext([
+    { role: 'user', content: [{ type: 'input_video', input_video: { data: 'AA==' } }] },
+  ])
+  let calls = 0
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch() {
+      calls++
+      return Response.json({
+        data: [
+          {
+            id: 'text-only',
+            status: { value: 'loaded' },
+            architecture: { input_modalities: ['text'] },
+          },
+          {
+            id: 'cold',
+            status: { value: 'unloaded' },
+            architecture: { input_modalities: ['text', 'image'] },
+          },
+          { id: 'failed', status: { value: 'unloaded', failed: true } },
+          {
+            id: 'ready',
+            status: { value: 'loaded' },
+            architecture: { input_modalities: ['text', 'video'] },
+          },
+        ],
+      })
+    },
+  })
+  try {
+    const provider = {
+      id: crypto.randomUUID(),
+      enabled: true,
+      protocols: { openai: { enabled: true, baseUrl: server.url.origin + '/v1' } },
+    }
+    const candidates = ['failed', 'text-only', 'cold', 'ready'].map((actualModelName) => ({
+      provider,
+      instance: { actualModelName, config: { routerModel: true } },
+    }))
+    ctx.deps.resolveGroupCandidates = async () => candidates as never
+    const resolve = async () =>
+      (await handler.resolve(capabilityAction({ video: 'video-group' }), ctx)).map(
+        (row) => row.instance.actualModelName,
+      )
+    expect(await resolve()).toEqual(['ready', 'cold', 'text-only', 'failed'])
+    await resolve()
+    expect(calls).toBe(1)
+    provider.id = crypto.randomUUID()
+    server.stop(true)
+    expect(await resolve()).toEqual(candidates.map((row) => row.instance.actualModelName))
+  } finally {
+    server.stop(true)
+  }
+})

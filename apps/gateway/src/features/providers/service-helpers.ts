@@ -1,3 +1,4 @@
+import { routerModelStatuses } from '@xartifact/x-herald-shared'
 import type {
   InstanceCost,
   InstanceCostTier,
@@ -169,7 +170,9 @@ export function normalizeProviderModel(
 
   const info: ProviderModelInfo = { id, name, synced }
   const status = getPath(raw, 'status.value')
-  if (status === 'loaded' || status === 'unloaded') info.loadStatus = status
+  const known = routerModelStatuses.find((value) => status === value)
+  if (known) info.loadStatus = known
+  if (known === 'unloaded' && getPath(raw, 'status.failed') === true) info.loadFailed = true
   if (description) info.description = description
   if (contextWindow != null) info.contextWindow = contextWindow
   if (maxOutputTokens != null) info.maxOutputTokens = maxOutputTokens
@@ -324,6 +327,8 @@ export function buildInstanceMetadata(m: {
   contextWindow?: number
   maxOutputTokens?: number
   capabilities?: {
+    audio?: boolean
+    video?: boolean
     streaming?: boolean
     functionCalling?: boolean
     vision?: boolean

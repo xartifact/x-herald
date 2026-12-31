@@ -4,11 +4,28 @@ import { normalizeProviderModel } from './service-helpers'
 
 describe('normalizeProviderModel', () => {
   it('reports only known router load states', () => {
-    for (const value of ['loaded', 'unloaded', 'unknown']) {
+    for (const value of [
+      'loaded',
+      'sleeping',
+      'loading',
+      'downloaded',
+      'downloading',
+      'incomplete',
+      'unloaded',
+      'unknown',
+    ]) {
       expect(normalizeProviderModel({ id: 'test', status: { value } }, false).loadStatus).toBe(
         value === 'unknown' ? undefined : value,
       )
     }
+  })
+  it('reports failed loads without disclosing process arguments', () => {
+    expect(
+      normalizeProviderModel(
+        { id: 'a', status: { value: 'unloaded', failed: true, args: ['private'] } },
+        false,
+      ),
+    ).toEqual({ id: 'a', name: 'a', synced: false, loadStatus: 'unloaded', loadFailed: true })
   })
   it('handles minimal OpenAI-style response (only id)', () => {
     const result = normalizeProviderModel({ id: 'gpt-4o' }, false)

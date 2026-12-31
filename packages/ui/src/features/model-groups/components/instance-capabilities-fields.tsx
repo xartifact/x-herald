@@ -7,6 +7,7 @@ import {
   FormItem,
   FormLabel,
 } from '../../../shared/components/ui/form'
+import { Switch } from '../../../shared/components/ui/switch'
 import { Input } from '../../../shared/components/ui/input'
 import {
   Select,
@@ -39,6 +40,23 @@ export function InstanceCapabilitiesFields({ form }: InstanceCapabilitiesFieldsP
         </p>
       </div>
 
+      <FormField
+        control={form.control}
+        name="config.routerModel"
+        render={({ field }) => (
+          <FormItem className="flex items-center justify-between gap-4">
+            <div>
+              <FormLabel>优先使用已加载的多模态模型</FormLabel>
+              <FormDescription>
+                仅适用于 llama.cpp Router。能力路由会读取上游模型清单，未加载的实例仍可冷启动。
+              </FormDescription>
+            </div>
+            <FormControl>
+              <Switch checked={field.value === true} onCheckedChange={field.onChange} />
+            </FormControl>
+          </FormItem>
+        )}
+      />
       <div className="grid grid-cols-2 gap-4">
         {[
           ['streaming', '流式输出'],

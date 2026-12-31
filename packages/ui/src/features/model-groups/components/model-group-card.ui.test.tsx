@@ -74,12 +74,14 @@ describe('ModelGroupCard capabilities', () => {
           functionCalling: true,
           vision: true,
           jsonMode: false,
+          fim: true,
           maxTokens: 64000,
           contextWindow: 200000,
         },
       }),
     )
     expect(screen.getByText(/200,000/)).toBeTruthy()
+    expect(screen.getByText('中间补全（FIM） · 支持')).toBeTruthy()
     expect(screen.getByText(/64,000/)).toBeTruthy()
   })
 })

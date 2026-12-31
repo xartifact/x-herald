@@ -413,6 +413,54 @@ describe('isolated benchmark and trace', () => {
     expect(await stream.text()).toContain('[DONE]')
     expect(env.mockB.receivedRequests).toHaveLength(0)
   })
+  it('pins suffix completions, limits payloads, preserves text and never uses backup', async () => {
+    const before = env.mockA.receivedRequests.length
+    const send = (extra = {}, authorization = auth, id = env.primaryId) =>
+      env.app.request('/api/model-groups/instances/' + id + '/completions', {
+        method: 'POST',
+        headers: {
+          authorization,
+          'x-herald-test-key': env.virtualKey,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: env.accessModelName,
+          prompt: 'before',
+          suffix: 'after',
+          max_tokens: 128,
+          ...extra,
+        }),
+      })
+    expect((await send({ stream: true })).status).toBe(400)
+    expect((await send({ max_tokens: 129 })).status).toBe(400)
+    expect((await send({}, 'Bearer ' + env.virtualKey)).status).toBe(401)
+    expect((await send({}, auth, crypto.randomUUID())).ok).toBeFalse()
+    expect(env.mockA.receivedRequests.length).toBe(before)
+    env.mockA.setResponse(200, {
+      choices: [{ text: 'middle' }],
+      usage: { prompt_tokens: 7, completion_tokens: 1 },
+    })
+    const response = await send()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-herald-request-id')).toBeTruthy()
+    expect(await response.json()).toMatchObject({
+      choices: [{ text: 'middle' }],
+      usage: { prompt_tokens: 7, completion_tokens: 1 },
+    })
+    const upstream = env.mockA.lastRequest()
+    expect(upstream.url).toEndWith('/v1/completions')
+    expect(upstream.body).toEqual({
+      model: env.primaryModelActualName,
+      prompt: 'before',
+      suffix: 'after',
+      max_tokens: 128,
+    })
+    expect(upstream.headers['x-herald-test-key']).toBeUndefined()
+    env.mockA.setResponse(429, { error: { message: 'busy' } })
+    expect((await send()).status).toBe(429)
+    expect(env.mockA.receivedRequests.length).toBe(before + 2)
+    expect(env.mockB.receivedRequests).toHaveLength(0)
+  })
   it('pins A even on 503', async () => {
     const before = env.mockA.receivedRequests.length
     env.mockA.setResponse(503, { error: { message: 'busy' } })

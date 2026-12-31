@@ -116,6 +116,7 @@ export function ModelGroupCard({
                   流式输出: capabilities.streaming,
                   工具调用: capabilities.functionCalling,
                   视觉: capabilities.vision,
+                  '中间补全（FIM）': capabilities.fim,
                   'JSON 模式': capabilities.jsonMode,
                 }).map(([label, enabled]) => (
                   <Badge key={label} variant={enabled ? 'secondary' : 'outline'}>

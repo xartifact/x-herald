@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { rootLogger } from '../../lib'
 import { AppError } from '../../middleware/error'
 import { modelGroupRouter } from '../../gateway/services/model-group-router'
-import { testInstanceChat } from './instance-chat'
+import { testInstanceChat, testInstanceFim } from './instance-chat'
 import { getWorkspaceId } from '../workspaces/context'
 
 import {
@@ -29,6 +29,7 @@ const logger = rootLogger.child({ module: 'model-groups' })
 
 const modelGroupRoutes = new Hono()
 modelGroupRoutes.post('/instances/:id/chat/completions', testInstanceChat)
+modelGroupRoutes.post('/instances/:id/completions', testInstanceFim)
 
 modelGroupRoutes.get('/', async (c) => {
   const workspaceId = getWorkspaceId(c)

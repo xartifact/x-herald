@@ -36,6 +36,7 @@ interface CandidateInfo {
 }
 
 interface RequestContext {
+  fim?: boolean
   rawBody: { model?: string; [key: string]: unknown }
   standardReq: StandardRequest
   standardRequestBody: StandardRequest
@@ -183,7 +184,10 @@ export class ChatCompletionCandidateExecutor {
       }
       return {
         transformedBody: passthroughBody,
-        targetUrl: joinUrl(providerUrl, getEndpoint(targetProtocol, isStreaming)),
+        targetUrl: joinUrl(
+          providerUrl,
+          this.req.fim ? '/v1/completions' : getEndpoint(targetProtocol, isStreaming),
+        ),
         pHeaders: { ...filtered, authorization: `Bearer ${provider.apiKey}` },
       }
     }

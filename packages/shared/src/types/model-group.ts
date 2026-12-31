@@ -52,6 +52,7 @@ export interface GroupFormData {
     functionCalling: boolean
     vision: boolean
     jsonMode: boolean
+    fim?: boolean
     maxTokens: number
     contextWindow: number
   }
@@ -75,6 +76,7 @@ export interface ModelCapabilities {
   functionCalling: boolean
   vision: boolean
   jsonMode: boolean
+  fim?: boolean
   maxTokens: number
   contextWindow: number
   reasoning?: boolean
@@ -165,6 +167,7 @@ export interface InstanceConfig {
     streaming: boolean
     functionCalling: boolean
     vision: boolean
+    fim: boolean
     maxTokens: number
     contextWindow: number
   }>

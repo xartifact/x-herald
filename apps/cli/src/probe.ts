@@ -13,10 +13,18 @@ const capabilities = new Map(
     fim: 'fim',
   }),
 )
-function sample(check: string, on: boolean) {
+function sample(check: string, on: boolean, marker: string) {
   const prompt = 'What is 13 times 17? Reply with just the number.'
   const base = { messages: [{ role: 'user', content: prompt }] }
   switch (check) {
+    case 'fim':
+      return {
+        prompt:
+          '// Return the exact string required by the assertion below.\nfunction token() { return "',
+        suffix: '" }\nconsole.assert(token() === "' + marker + '")\n',
+        stop: '"',
+        temperature: 0,
+      }
     case 'tools':
       return {
         messages: [{ role: 'user', content: 'Call record with n equal to 7.' }],
@@ -63,15 +71,18 @@ function sample(check: string, on: boolean) {
   }
 }
 
-export async function evaluate(check: string, res: Response, on = true) {
+export async function evaluate(check: string, res: Response, on = true, marker?: string) {
   const unknown = 'unknown'
   if (!res.ok) {
     if (![400, 422].includes(res.status)) return unknown
     const error = (await res.json()).error
     const field =
-      ({ json: 'response_format', vision: 'image', sse: 'stream' } as Record<string, string>)[
-        check
-      ] ?? check
+      (
+        { fim: 'suffix', json: 'response_format', vision: 'image', sse: 'stream' } as Record<
+          string,
+          string
+        >
+      )[check] ?? check
     const message = String(error?.message ?? '').toLowerCase()
     return (error?.param === field || message.includes(field)) &&
       (error?.code === 'unsupported_parameter' ||
@@ -92,6 +103,7 @@ export async function evaluate(check: string, res: Response, on = true) {
   }
   const choice = (await res.json()).choices?.[0],
     msg = choice?.message
+  if (check === 'fim') return marker && choice?.text === marker ? 'supported' : unknown
   if (!msg) return unknown
   const call = msg.tool_calls?.[0]?.function
   let matched = false
@@ -168,10 +180,8 @@ export async function probe(
       declared: typeof declared === 'boolean' ? declared : null,
       time: new Date().toISOString(),
     }
-    if (check === 'fim') {
-      results.push({ ...base, status: 'untested', reason: 'no pinned FIM endpoint' })
-      continue
-    }
+    const marker = check === 'fim' ? crypto.randomUUID().slice(0, 8) : ''
+    const endpoint = check === 'fim' ? '/completions' : '/chat/completions'
     const evidence = []
     for (const on of check === 'thinking' ? [true, false] : [true]) {
       const started = Date.now()
@@ -183,7 +193,7 @@ export async function probe(
       try {
         const res = await fetch(
           new URL(
-            '/api/model-groups/instances/' + encodeURIComponent(instance) + '/chat/completions',
+            '/api/model-groups/instances/' + encodeURIComponent(instance) + endpoint,
             creds.baseUrl,
           ),
           {
@@ -191,12 +201,12 @@ export async function probe(
             headers: requestHeaders,
             redirect: 'error',
             signal: AbortSignal.timeout(20000),
-            body: JSON.stringify({ ...sample(check, on), model, max_tokens: 128 }),
+            body: JSON.stringify({ ...sample(check, on, marker), model, max_tokens: 128 }),
           },
         )
         requestId = res.headers.get('x-herald-request-id')
         http = res.status
-        status = await evaluate(check, res, on)
+        status = await evaluate(check, res, on, marker)
       } catch {
         status = 'unknown'
       }

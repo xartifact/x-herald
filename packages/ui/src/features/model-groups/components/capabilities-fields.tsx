@@ -11,6 +11,7 @@ const CAPABILITY_FIELDS = [
   { name: 'capabilities.streaming' as const, label: '流式输出' },
   { name: 'capabilities.functionCalling' as const, label: '函数调用' },
   { name: 'capabilities.vision' as const, label: '视觉能力' },
+  { name: 'capabilities.fim' as const, label: '中间补全（FIM）' },
   { name: 'capabilities.jsonMode' as const, label: 'JSON 模式' },
 ]
 

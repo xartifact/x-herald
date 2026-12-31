@@ -6,7 +6,25 @@ import {
   CreateProviderSchema,
   UpdateProviderSchema,
 } from './service'
-import { fetchRemoteModels } from './service'
+import { fetchRemoteModels, SyncModelsSchema } from './service'
+import { buildInstanceMetadata } from './service-helpers'
+
+it('keeps synced audio and video metadata without persisting changing router status', () => {
+  const [entry] = SyncModelsSchema.parse({
+    models: [
+      {
+        id: 'Omni',
+        name: 'Omni',
+        capabilities: { audio: true, video: false },
+        routerModel: true,
+        loadStatus: 'loading',
+      },
+    ],
+  }).models
+  expect(buildInstanceMetadata(entry)).toEqual({
+    capabilities: { audio: true, video: false },
+  })
+})
 
 describe('ProtocolConfigSchema', () => {
   it('accepts valid baseUrl with enabled: true', () => {

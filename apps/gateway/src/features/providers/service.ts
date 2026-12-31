@@ -70,8 +70,11 @@ export const SyncModelsSchema = z.object({
             .optional(),
         })
         .optional(),
+      routerModel: z.boolean().optional(),
       capabilities: z
         .object({
+          audio: z.boolean().optional(),
+          video: z.boolean().optional(),
           streaming: z.boolean().optional(),
           functionCalling: z.boolean().optional(),
           vision: z.boolean().optional(),
@@ -410,6 +413,7 @@ export async function syncModels(
             weight: 100,
             costPer1kTokens: m.cost ?? null,
             metadata: buildInstanceMetadata(m),
+            ...(m.routerModel ? { config: { routerModel: true } } : {}),
           })),
         )
         .returning({ id: modelInstances.id })

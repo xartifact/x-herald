@@ -109,6 +109,24 @@ export interface InstanceCostTier {
   cache_write?: number
 }
 
+export const routerModelStatuses = [
+  'loaded',
+  'loading',
+  'unloaded',
+  'downloaded',
+  'downloading',
+  'sleeping',
+  'incomplete',
+] as const
+export type RouterModelStatus = (typeof routerModelStatuses)[number]
+export type ModelLifecycleCommand = { model: string; action: 'load' | 'unload' }
+export function modelLifecycleAction(
+  status?: RouterModelStatus,
+): ModelLifecycleCommand['action'] | undefined {
+  if (status === 'loaded' || status === 'sleeping') return 'unload'
+  if (status === 'unloaded' || status === 'downloaded') return 'load'
+}
+
 /**
  * 供应商 `/models` 端点返回的单个模型信息（归一化后）。
  *
@@ -116,7 +134,8 @@ export interface InstanceCostTier {
  * 归一化为 camelCase 并填充到对应属性。供应商未提供的字段留空（undefined）。
  */
 export interface ProviderModelInfo {
-  loadStatus?: 'loaded' | 'unloaded'
+  loadStatus?: RouterModelStatus
+  loadFailed?: boolean
   /** 模型 ID（供应商原始标识，如 `gpt-4o`、`claude-sonnet-4-5-20250929`） */
   id: string
   /** 展示名称 */
@@ -153,6 +172,8 @@ export interface ProviderModelInfo {
 }
 
 export interface InstanceConfig {
+  /** Prefer live router model status for capability routing within the selected group. */
+  routerModel?: boolean
   parameterMapping?: Record<
     string,
     {

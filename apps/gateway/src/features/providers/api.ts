@@ -1,3 +1,4 @@
+import { changeRouterModel, lifecycleSchema } from './router-models'
 import { Hono } from 'hono'
 
 import { rootLogger } from '../../lib'
@@ -146,6 +147,37 @@ providersRoutes.get('/:id/models', async (c) => {
   } catch (error) {
     logger.warn({ err: error }, 'Failed to get provider models')
     return c.json({ error: 'Failed to get provider models', code: 'PROVIDER_MODELS_ERROR' }, 500)
+  }
+})
+
+providersRoutes.post('/:id/models/lifecycle', async (c) => {
+  const parsed = lifecycleSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success)
+    return c.json({ error: '请选择模型和加载或卸载操作', code: 'VALIDATION_ERROR' }, 400)
+  try {
+    const provider = await getProvider(c.req.param('id'))
+    if (!provider || provider.deletedAt)
+      return c.json({ error: '找不到供应商', code: 'PROVIDER_NOT_FOUND' }, 404)
+    if (!provider.enabled) return c.json({ error: '供应商已停用', code: 'PROVIDER_DISABLED' }, 400)
+    const result = await changeRouterModel(provider, parsed.data)
+    if (result === 'unsupported')
+      return c.json(
+        { error: '供应商未报告该模型的加载状态', code: 'MODEL_LIFECYCLE_UNSUPPORTED' },
+        400,
+      )
+    if (result === 'conflict')
+      return c.json(
+        { error: '模型状态已变化或正在使用，请刷新后重试', code: 'MODEL_STATE_CHANGED' },
+        409,
+      )
+    if (result === 'rejected')
+      return c.json(
+        { error: '上游拒绝操作，请确认模型空闲且支持该操作', code: 'MODEL_LIFECYCLE_REJECTED' },
+        502,
+      )
+    return c.json({ success: true, data: { accepted: true } }, 202)
+  } catch {
+    return c.json({ error: '无法确认上游结果，请刷新模型状态', code: 'MODEL_LIFECYCLE_ERROR' }, 502)
   }
 })
 

@@ -2,12 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { SyncModelsDialog } from './sync-models-dialog'
 
-const { sync } = vi.hoisted(() => ({ sync: vi.fn() }))
+const { sync, lifecycle } = vi.hoisted(() => ({ sync: vi.fn(), lifecycle: vi.fn() }))
 
 // Mock 数据 hooks：让组件可离线渲染（React Query 内部结构不在此验证）。
 // toGroupMultiSelectOptions 不 mock：走真实实现，验证"绑定模型组"多选真实可用。
 vi.mock('../hooks/use-providers', () => ({
   useProviderModels: vi.fn(),
+  useModelLifecycle: () => ({ mutate: lifecycle, isPending: false }),
   useSyncProviderModels: () => ({ isPending: false, mutateAsync: sync, mutate: vi.fn() }),
 }))
 vi.mock('../../model-groups', async () => {
@@ -29,6 +30,45 @@ describe('SyncModelsDialog', () => {
     sync.mockReset().mockResolvedValue({})
     mockedUseProviderModels.mockReset()
     mockedUseModelGroups.mockReturnValue({ data: [] } as never)
+  })
+
+  it('confirms explicit router actions and keeps transitional states read-only', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+    try {
+      const refetch = vi.fn()
+      mockedUseProviderModels.mockReturnValue({
+        data: {
+          data: [
+            {
+              id: 'Model/A',
+              name: 'Model/A',
+              loadStatus: 'loaded',
+              capabilities: { audio: true, video: true },
+            },
+            { id: 'cold', name: 'cold', loadStatus: 'unloaded' },
+            { id: 'pending', name: 'pending', loadStatus: 'loading' },
+          ],
+        },
+        refetch,
+      } as never)
+      render(<SyncModelsDialog providerId="p1" providerName="Router" open onOpenChange={vi.fn()} />)
+      expect(screen.getByText('Audio')).toBeInTheDocument()
+      expect(screen.getByText('Video')).toBeInTheDocument()
+      expect(screen.getByText('加载中')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /pending/ })).not.toBeInTheDocument()
+      const unload = screen.getByRole('button', { name: '卸载 Model/A' })
+      fireEvent.click(unload)
+      expect(lifecycle).not.toHaveBeenCalled()
+      fireEvent.click(unload)
+      expect(lifecycle).toHaveBeenCalledWith({ model: 'Model/A', action: 'unload' })
+      fireEvent.click(screen.getByRole('button', { name: '加载 cold' }))
+      expect(lifecycle).toHaveBeenCalledWith({ model: 'cold', action: 'load' })
+      fireEvent.click(screen.getByRole('button', { name: '刷新状态' }))
+      expect(refetch).toHaveBeenCalledOnce()
+      expect(sync).not.toHaveBeenCalled()
+    } finally {
+      confirm.mockRestore()
+    }
   })
 
   it('renders models when fetch succeeds without fetchError', () => {

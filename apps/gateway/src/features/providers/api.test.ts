@@ -340,3 +340,66 @@ describe('providers API - DELETE soft-delete behavior', () => {
     expect(res.status).toBe(404)
   })
 })
+
+describe('router lifecycle', () => {
+  beforeAll(async () => {
+    ctx = await setupCrudTest()
+  })
+  afterAll(async () => {
+    await teardownCrudTest()
+  })
+
+  it('checks the catalog and forwards the exact preset, never a caller-controlled path or URL', async () => {
+    let status = 'unloaded'
+    const requests: string[] = []
+    let reject = false
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      async fetch(req) {
+        if (req.headers.get('authorization') !== 'Bearer router-key')
+          return new Response(null, { status: 401 })
+        const url = new URL(req.url)
+        if (url.pathname === '/prefix/v1/models')
+          return Response.json({ data: [{ id: 'Model/A', status: { value: status } }] })
+        requests.push(req.method + ' ' + url.pathname + url.search + ' ' + (await req.text()))
+        if (reject) return new Response('sensitive upstream details', { status: 503 })
+        status = status === 'unloaded' ? 'loaded' : 'unloaded'
+        return Response.json({ success: true })
+      },
+    })
+    try {
+      const { body } = await parseJson<{ id: string }>(
+        await authPost(ctx, '/api/providers', {
+          name: uniqueName('router'),
+          apiKey: 'router-key',
+          protocols: { openai: { baseUrl: server.url.origin + '/prefix/v1/', enabled: true } },
+        }),
+      )
+      const path = `/api/providers/${body.data.id}/models/lifecycle`
+      const command = { model: 'Model/A', action: 'load' }
+      expect(
+        (await ctx.app.request(path, { method: 'POST', body: JSON.stringify(command) })).status,
+      ).toBe(401)
+      expect(
+        (await authPost(ctx, path, { ...command, baseUrl: 'https://example.invalid' })).status,
+      ).toBe(400)
+      expect((await authPost(ctx, path, { ...command, model: 'model/a' })).status).toBe(400)
+      expect((await authPost(ctx, path, { ...command, action: 'delete' })).status).toBe(400)
+      expect(requests).toHaveLength(0)
+      expect((await authPost(ctx, path, command)).status).toBe(202)
+      expect((await authPost(ctx, path, command)).status).toBe(409)
+      expect((await authPost(ctx, path, { ...command, action: 'unload' })).status).toBe(202)
+      expect(requests).toEqual([
+        'POST /prefix/models/load {"model":"Model/A"}',
+        'POST /prefix/models/unload?wait=1 {"model":"Model/A"}',
+      ])
+      reject = true
+      const result = await authPost(ctx, path, command)
+      expect(result.status).toBe(502)
+      expect(await result.text()).not.toContain('sensitive upstream details')
+    } finally {
+      server.stop(true)
+    }
+  })
+})

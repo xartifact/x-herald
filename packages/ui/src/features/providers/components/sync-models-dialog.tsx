@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from '../../../shared/components/ui/index'
 
-import { useProviderModels, useSyncProviderModels } from '../hooks/use-providers'
+import { useModelLifecycle, useProviderModels, useSyncProviderModels } from '../hooks/use-providers'
 import { SyncModelList } from './sync-model-list'
 
 const EMPTY_MODELS: ProviderModelInfo[] = []
@@ -43,11 +43,18 @@ export function SyncModelsDialog({
   const [selectedGroups, setSelectedGroups] = useState<Set<string>>(new Set())
   const [searchQuery, setSearchQuery] = useState('')
 
-  const { data: modelsData, isLoading, refetch, error } = useProviderModels(providerId, open)
+  const {
+    data: modelsData,
+    isLoading,
+    isFetching,
+    refetch,
+    error,
+  } = useProviderModels(providerId, open)
   const models = modelsData?.data ?? EMPTY_MODELS
   const fetchError: string | null = modelsData?.fetchError ?? error?.message ?? null
   const hasError = !!fetchError && models.length === 0
   const { data: groups = [] } = useModelGroups()
+  const lifecycle = useModelLifecycle(providerId)
   const syncModels = useSyncProviderModels()
 
   const groupOptions = useMemo(() => toGroupMultiSelectOptions(groups), [groups])
@@ -108,6 +115,7 @@ export function SyncModelsDialog({
           maxOutputTokens: m.maxOutputTokens,
           cost: m.cost,
           capabilities: m.capabilities,
+          routerModel: m.loadStatus ? true : undefined,
         })),
         groupIds: [...selectedGroups],
       })
@@ -130,14 +138,26 @@ export function SyncModelsDialog({
           <DialogDescription>从供应商 API 获取可用模型并同步为模型实例</DialogDescription>
         </DialogHeader>
 
-        <div className="relative mb-2">
-          <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="搜索模型名称 / ID..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-8"
-          />
+        <div className="mb-2 flex gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="搜索模型名称 / ID..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-8"
+            />
+          </div>
+          {models.some((m) => m.loadStatus) && (
+            <Button
+              variant="outline"
+              type="button"
+              disabled={isFetching || lifecycle.isPending}
+              onClick={() => void refetch()}
+            >
+              {isFetching ? '刷新中…' : '刷新状态'}
+            </Button>
+          )}
         </div>
         {hasError && (
           <Alert variant="destructive" className="mb-2">
@@ -153,6 +173,19 @@ export function SyncModelsDialog({
         <div className="flex-1 overflow-y-auto min-h-0">
           <SyncModelList
             models={filteredModels}
+            pending={lifecycle.isPending ? lifecycle.variables?.model : undefined}
+            onLifecycle={(command) => {
+              const prompt =
+                command.action === 'load'
+                  ? '加载模型可能会释放其他空闲模型。'
+                  : '卸载后，下次请求可能需要冷启动。'
+              if (
+                confirm(
+                  `${prompt}确定${command.action === 'load' ? '加载' : '卸载'} ${providerName} 的 ${command.model} 吗？`,
+                )
+              )
+                lifecycle.mutate(command)
+            }}
             isLoading={isLoading}
             onRefetch={refetch}
             selection={{

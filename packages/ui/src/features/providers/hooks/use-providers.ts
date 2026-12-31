@@ -13,6 +13,7 @@ import type {
   ModelInstance,
   Provider,
   ProviderModelInfo,
+  ModelLifecycleCommand,
   ProtocolsConfig,
 } from '@xartifact/x-herald-shared'
 
@@ -107,6 +108,28 @@ export function useProviderModels(providerId: string, enabled = false) {
     queryFn: () =>
       get<ProviderModelsResponse>(`/api/providers/${providerId}/models`, { extractData: false }),
     enabled: !!providerId && enabled,
+    refetchInterval: (query) =>
+      query.state.data?.data.some(
+        (m) => m.loadStatus === 'loading' || m.loadStatus === 'downloading',
+      )
+        ? 2500
+        : false,
+  })
+}
+
+export function useModelLifecycle(providerId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (command: ModelLifecycleCommand) =>
+      post(`/api/providers/${providerId}/models/lifecycle`, command),
+    onSuccess: (_, command) =>
+      toast.success(`${command.model} 的${command.action === 'load' ? '加载' : '卸载'}请求已接受`),
+    onError: (error: unknown) =>
+      toast.error(
+        (error as { data?: { error?: string } }).data?.error || '操作失败，请刷新模型状态后重试',
+      ),
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: [...providerKeys.detail(providerId), 'models'] }),
   })
 }
 
@@ -130,7 +153,10 @@ export function useSyncProviderModels() {
         contextWindow?: number
         maxOutputTokens?: number
         cost?: InstanceCost
+        routerModel?: boolean
         capabilities?: {
+          audio?: boolean
+          video?: boolean
           streaming?: boolean
           functionCalling?: boolean
           vision?: boolean
